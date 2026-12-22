@@ -161,8 +161,8 @@
 .cell-in { animation: cell-in .3s ease-out both; animation-delay: calc(var(--i, 0) * 9ms); }
 @keyframes cell-in { from { opacity: 0; transform: scale(.4); } }
 
-.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .9s ease-out .1s forwards; }
-@keyframes draw { to { stroke-dashoffset: 0; } }
+.reveal-x { animation: reveal-x .9s ease-out both; }
+@keyframes reveal-x { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 
 /* The small moment when a submission is accepted: light sweeps across the header. */
 .accept-sweep { position: relative; overflow: hidden; }
@@ -194,7 +194,6 @@
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
-  .draw { stroke-dashoffset: 0; }
   .accept-sweep::after, .shimmer { animation: none; }
 }
 

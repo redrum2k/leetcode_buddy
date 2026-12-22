@@ -24,7 +24,9 @@ export function Calendar({ days }: { days: CalendarDay[] }) {
     if (!d) return '';
     const prev = w > 0 ? days[(w - 1) * 7] : null;
     const m = Number(d.date.slice(5, 7));
-    return !prev || Number(prev.date.slice(5, 7)) !== m ? MONTHS[m - 1] : '';
+    // Label a month on its first column; skip a first column that is only the tail of a month.
+    if (!prev) return Number(d.date.slice(8)) <= 7 ? MONTHS[m - 1] : '';
+    return Number(prev.date.slice(5, 7)) !== m ? MONTHS[m - 1] : '';
   };
   const today = days[days.length - 1]?.date;
   return (
@@ -195,9 +197,9 @@ export function SolvedLine({ points }: { points: SolvedPoint[] }) {
   const fmt = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
   return (
     <div role="img" aria-label={`Solved problems grew from ${points[0].cumulative} in ${fmt(points[0].month)} to ${max} in ${fmt(points[points.length - 1].month)}.`}>
-      <svg viewBox="0 0 100 32" preserveAspectRatio="none" className="w-full h-16 block overflow-visible" aria-hidden="true">
-        <path d={`${line} L100 32 L0 32 Z`} fill={tint(LIT, 16)} className="rise" />
-        <path d={line} fill="none" stroke={LIT} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" pathLength={1} className="draw" />
+      <svg viewBox="0 0 100 32" preserveAspectRatio="none" className="w-full h-16 block reveal-x" aria-hidden="true">
+        <path d={`${line} L100 32 L0 32 Z`} fill={tint(LIT, 16)} />
+        <path d={line} fill="none" stroke={LIT} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
       <div className="flex justify-between text-2xs text-theme-muted mt-1" aria-hidden="true">
         <span>{fmt(points[0].month)}</span>

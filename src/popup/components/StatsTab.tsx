@@ -17,7 +17,7 @@ function Delta({ now, before, unit = '', higherIsBetter = true }: { now: number;
   return (
     <span className={good ? 'text-theme-good' : 'text-theme-bad'}>
       <span aria-hidden="true">{d > 0 ? '▲' : '▼'}</span> {d > 0 ? 'up' : 'down'} {Math.abs(d)}
-      {unit}
+      {unit && ` ${unit}${Math.abs(d) === 1 ? '' : 's'}`}
     </span>
   );
 }
@@ -37,8 +37,11 @@ function TrendFigure({ label, value, suffix, children }: { label: string; value:
 const pct = (p: PeriodSummary) => (p.acceptanceRate === null ? 0 : Math.round(p.acceptanceRate * 100));
 
 const VERDICT_SHORT: Partial<Record<SubmissionStatus, string>> = {
+  'Wrong Answer': 'Wrong answer',
   'Time Limit Exceeded': 'Time limit',
   'Memory Limit Exceeded': 'Memory limit',
+  'Runtime Error': 'Runtime error',
+  'Compile Error': 'Compile error',
 };
 
 function formatSynced(ts: number | null): string {
@@ -145,7 +148,7 @@ export function StatsTab() {
             {trend.current.acceptanceRate === null || trend.previous.acceptanceRate === null ? (
               <span className="text-theme-muted">nothing to compare</span>
             ) : (
-              <Delta now={pct(trend.current)} before={pct(trend.previous)} unit=" pts" />
+              <Delta now={pct(trend.current)} before={pct(trend.previous)} unit="pt" />
             )}
           </TrendFigure>
         </dl>

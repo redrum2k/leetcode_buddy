@@ -70,7 +70,7 @@ function extras(mood: Mood, tail: string): string {
     case 'notice':
       return `<g class="bk-pop"><path d="M54 6 v8" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M54 6 v8" stroke="${tail}" stroke-width="3" stroke-linecap="round"/><circle cx="54" cy="20" r="2.6" fill="${tail}" stroke="${INK}" stroke-width="1.5"/></g>`;
     case 'thinking':
-      return `<g class="bk-dots" fill="${tail}" stroke="${INK}" stroke-width="1.2"><circle cx="50" cy="12" r="2"/><circle cx="56" cy="7" r="2.6"/><circle cx="63" cy="1" r="3.2"/></g>`;
+      return `<g class="bk-dots" fill="${tail}" stroke="${INK}" stroke-width="1.6"><circle cx="50" cy="12" r="2"/><circle cx="56" cy="7" r="2.6"/><circle cx="63" cy="1" r="3.2"/></g>`;
     case 'celebrate':
       return `<g class="bk-sparks" stroke="${tail}" stroke-width="2.6" stroke-linecap="round"><path d="M13 50 l-5 3"/><path d="M51 50 l5 3"/><path d="M32 60.5 v3.5"/><path d="M17.5 57 l-3 4"/><path d="M46.5 57 l3 4"/></g>`;
     case 'encourage':
@@ -119,20 +119,6 @@ export function blinkSvg(mood: Mood, { halo = true, title }: BlinkOptions = {}):
     body +
     face +
     `</g>${extras(mood, tail)}</svg>`
-  );
-}
-
-/** Simplified mark for the 16px toolbar icon: head, eyes and lantern only. */
-export function blinkIconSvg(size: number): string {
-  if (size > 24) return blinkSvg('idle', { halo: false });
-  return (
-    `<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">` +
-    `<ellipse cx="3.2" cy="8.6" rx="3" ry="1.9" transform="rotate(-25 3.2 8.6)" fill="${WING}" stroke="${INK}" stroke-width=".9"/>` +
-    `<ellipse cx="12.8" cy="8.6" rx="3" ry="1.9" transform="rotate(25 12.8 8.6)" fill="${WING}" stroke="${INK}" stroke-width=".9"/>` +
-    `<ellipse cx="8" cy="11.6" rx="3.4" ry="3.6" fill="${TAIL.idle}" stroke="${INK}" stroke-width="1"/>` +
-    `<circle cx="8" cy="5.6" r="4.6" fill="${HEAD}" stroke="${INK}" stroke-width="1"/>` +
-    `<circle cx="6.2" cy="5.6" r="1.5" fill="#fff"/><circle cx="9.8" cy="5.6" r="1.5" fill="#fff"/>` +
-    `</svg>`
   );
 }
 
