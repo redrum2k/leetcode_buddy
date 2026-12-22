@@ -1,9 +1,14 @@
 import {
   addMessageListener,
   type BgBackfillProgressMsg,
+  type BgCompanionEventMsg,
+  type BgSubmissionCompletedMsg,
 } from '@/lib/messaging';
 import {
+  upsertSubmission,
   upsertSubmissions,
+  getAllSubmissions,
+  getSubmissionsByProblem,
   upsertProblem,
   upsertStudyPlan,
   getAllStudyPlans,
@@ -18,8 +23,19 @@ import {
   getStudyPlanDetail,
 } from '@/lib/graphql/queries';
 import { resolveModel, migrateStoredModel } from '@/lib/ai/models';
-import { buildSystemPrompt } from '@/lib/ai/systemPrompt';
+import { buildTutorPrompt } from '@/lib/ai/systemPrompt';
 import { buildCopilotPrompt, extractCodeBlock } from '@/lib/ai/copilotPrompt';
+import {
+  MAX_HINT_LEVEL,
+  describeHintLevel,
+  describeLearner,
+  describeAttempts,
+  describeLatest,
+  type LatestVerdict,
+} from '@/lib/ai/learnerContext';
+import { describeApiError, describeStreamError, describeStopReason } from '@/lib/ai/errors';
+import { computeStreaks } from '@/lib/stats/activity';
+import { isStreakMilestone, type CompanionEvent } from '@/companion/mood';
 import type { Submission, Difficulty, ProblemContext, ChatSession, ChatMessage } from '@/types';
 
 // ── Storage helpers ───────────────────────────────────────────────────────────
@@ -81,8 +97,9 @@ chrome.webRequest.onCompleted.addListener(
   (details) => {
     const match = details.url.match(/\/submissions\/detail\/(\d+)\/check\//);
     if (!match || details.tabId < 0) return;
+    const msg: BgSubmissionCompletedMsg = { type: 'BG_SUBMISSION_COMPLETED', submissionId: match[1] };
     chrome.tabs
-      .sendMessage(details.tabId, { type: 'BG_SUBMISSION_COMPLETED', submissionId: match[1] })
+      .sendMessage(details.tabId, msg)
       .catch(() => {
         // Content script may not be ready — safe to ignore
       });
@@ -196,10 +213,22 @@ async function runBackfill(): Promise<void> {
   }
 }
 
-// ── AI Streaming ──────────────────────────────────────────────────────────────
+// ── Companion events ──────────────────────────────────────────────────────────
+// One place that tells Blink (in the side panel and on the page) what happened.
+
+function emitCompanion(event: CompanionEvent, toPage = true): void {
+  const msg: BgCompanionEventMsg = { type: 'BG_COMPANION_EVENT', event };
+  chrome.runtime.sendMessage(msg).catch(() => {});
+  if (toPage && currentTabId !== null) {
+    chrome.tabs.sendMessage(currentTabId, msg).catch(() => {});
+  }
+}
+
+// ── Editor access ─────────────────────────────────────────────────────────────
 
 async function getFreshCode(): Promise<string> {
-  if (currentTabId === null) return '(not available)';
+  await ensureContextHydrated();
+  if (currentTabId === null) return '';
   try {
     type MonacoWindow = { monaco?: { editor?: { getEditors?: () => { getValue(): string }[] } } };
     const results = await chrome.scripting.executeScript({
@@ -208,41 +237,66 @@ async function getFreshCode(): Promise<string> {
       func: () =>
         (window as unknown as MonacoWindow).monaco?.editor?.getEditors?.()[0]?.getValue() ?? '',
     });
-    return (results?.[0]?.result as string) || '(not available)';
+    return (results?.[0]?.result as string) || '';
   } catch {
-    return '(not available)';
+    return '';
   }
 }
 
-async function injectCodeIntoEditor(code: string): Promise<void> {
-  if (currentTabId === null) throw new Error('No active LeetCode tab found.');
-  type MonacoEditor = { setValue(v: string): void; revealLine(n: number): void };
+/**
+ * Replaces the editor contents as one edit on Monaco's undo stack, so Cmd/Ctrl+Z
+ * brings the student's own code back. (setValue would wipe the undo history.)
+ */
+async function writeCodeToEditor(code: string): Promise<void> {
+  await ensureContextHydrated();
+  if (currentTabId === null) throw new Error('No LeetCode problem tab is open.');
+  type Range = unknown;
+  type MonacoEditor = {
+    getModel(): { getFullModelRange(): Range } | null;
+    pushUndoStop(): void;
+    executeEdits(source: string, edits: { range: Range; text: string; forceMoveMarkers: boolean }[]): boolean;
+    revealLine(n: number): void;
+    focus(): void;
+  };
   type MonacoWindow = { monaco?: { editor?: { getEditors?: () => MonacoEditor[] } } };
-  await chrome.scripting.executeScript({
+  const results = await chrome.scripting.executeScript({
     target: { tabId: currentTabId },
     world: 'MAIN',
     func: (src: string) => {
       const editor = (window as unknown as MonacoWindow).monaco?.editor?.getEditors?.()[0];
-      if (!editor) return;
-      let i = 0;
-      const interval = setInterval(() => {
-        i = Math.min(i + 10, src.length);
-        editor.setValue(src.slice(0, i));
-        if (i >= src.length) {
-          clearInterval(interval);
-          editor.revealLine(src.split('\n').length);
-        }
-      }, 20);
+      const model = editor?.getModel();
+      if (!editor || !model) return false;
+      editor.pushUndoStop();
+      editor.executeEdits('leetcode-buddy', [
+        { range: model.getFullModelRange(), text: src, forceMoveMarkers: true },
+      ]);
+      editor.pushUndoStop();
+      editor.revealLine(1);
+      return true;
     },
     args: [code],
   });
+  if (results?.[0]?.result !== true) throw new Error('Could not find the code editor on the page.');
 }
 
+// ── AI Streaming ──────────────────────────────────────────────────────────────
+
+interface AiRequest {
+  /** Cacheable part of the system prompt (identical across a conversation's turns). */
+  stable: string;
+  /** Part that changes every turn; sent after the cache breakpoint. */
+  live: string;
+  maxTokens: number;
+  /** Lower effort keeps tutoring replies quick; thinking is adaptive on current models. */
+  effort?: 'low' | 'medium' | 'high';
+}
+
+/** Streams one reply. Resolves to true if a complete assistant message was stored. */
 async function streamAIResponseWithPrompt(
   port: chrome.runtime.Port,
   session: ChatSession,
-  systemPrompt: string,
-): Promise<void> {
+  request: AiRequest,
+): Promise<boolean> {
   const stored = await chrome.storage.local.get(['anthropicApiKey', 'selectedModel']);
   const apiKey = stored.anthropicApiKey as string | undefined;
   const model = resolveModel(stored.selectedModel);
@@ -250,117 +304,154 @@ async function streamAIResponseWithPrompt(
   if (!apiKey) {
     safePostMessage(port, {
       type: 'AI_ERROR',
-      error: 'No API key configured. Open the extension popup → Settings to add your Anthropic key.',
+      error: 'No API key yet. Open Settings (the gear at the top) and add your Anthropic key.',
     });
-    return;
+    return false;
   }
 
   const apiMessages = session.messages.map((m) => ({ role: m.role, content: m.content }));
 
-  let response: Response;
+  emitCompanion({ type: 'ai', active: true });
   try {
-    response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: 4096,
-        stream: true,
-        system: systemPrompt,
-        messages: apiMessages,
-      }),
-    });
-  } catch (err) {
-    safePostMessage(port, {
-      type: 'AI_ERROR',
-      error: `Network error: ${err instanceof Error ? err.message : String(err)}`,
-    });
-    return;
-  }
+    let response: Response;
+    try {
+      response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          // Thinking counts towards max_tokens on current models, so leave headroom.
+          max_tokens: request.maxTokens,
+          stream: true,
+          ...(request.effort ? { output_config: { effort: request.effort } } : {}),
+          system: [
+            // The problem statement is resent on every turn; cache it (5-minute TTL).
+            { type: 'text', text: request.stable, cache_control: { type: 'ephemeral' } },
+            { type: 'text', text: request.live },
+          ],
+          messages: apiMessages,
+        }),
+      });
+    } catch {
+      safePostMessage(port, {
+        type: 'AI_ERROR',
+        error: "Couldn't reach Anthropic. Check your connection and try again.",
+      });
+      return false;
+    }
 
-  if (!response.ok) {
-    const errText = await response.text().catch(() => '');
-    safePostMessage(port, {
-      type: 'AI_ERROR',
-      error: `Anthropic API error ${response.status}: ${errText}`,
-    });
-    return;
-  }
+    if (!response.ok || !response.body) {
+      const errText = await response.text().catch(() => '');
+      safePostMessage(port, { type: 'AI_ERROR', error: describeApiError(response.status, errText) });
+      return false;
+    }
 
-  const reader = response.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let fullContent = '';
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let fullContent = '';
+    let stopReason: string | null = null;
+    let streamError: string | null = null;
 
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    try {
+      while (streamError === null) {
+        const { done, value } = await reader.read();
+        if (done) break;
 
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
 
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
-        const data = line.slice(6).trim();
-        if (data === '[DONE]') continue;
-        try {
-          const parsed = JSON.parse(data) as {
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          let parsed: {
             type?: string;
-            delta?: { type?: string; text?: string };
+            delta?: { type?: string; text?: string; stop_reason?: string | null };
+            error?: { type?: string; message?: string };
           };
-          if (
-            parsed.type === 'content_block_delta' &&
-            parsed.delta?.type === 'text_delta' &&
-            parsed.delta.text
-          ) {
+          try {
+            parsed = JSON.parse(line.slice(6));
+          } catch {
+            continue; // not JSON: ignore
+          }
+          // Thinking blocks, pings and unknown event types are deliberately skipped.
+          if (parsed.type === 'content_block_delta' && parsed.delta?.type === 'text_delta' && parsed.delta.text) {
             fullContent += parsed.delta.text;
             safePostMessage(port, { type: 'AI_CHUNK', chunk: parsed.delta.text });
+          } else if (parsed.type === 'message_delta' && parsed.delta?.stop_reason) {
+            stopReason = parsed.delta.stop_reason;
+          } else if (parsed.type === 'error') {
+            streamError = describeStreamError(parsed.error?.type, parsed.error?.message);
           }
-        } catch {
-          // Ignore malformed SSE lines
         }
       }
+    } catch {
+      streamError = 'The connection dropped while Blink was replying. Try again.';
     }
-  } catch (err) {
-    safePostMessage(port, {
-      type: 'AI_ERROR',
-      error: `Stream error: ${err instanceof Error ? err.message : String(err)}`,
-    });
-    return;
+
+    const stopNote = describeStopReason(stopReason);
+    if (fullContent === '') {
+      safePostMessage(port, {
+        type: 'AI_ERROR',
+        error: streamError ?? stopNote ?? 'The model returned an empty reply. Try again.',
+      });
+      return false;
+    }
+
+    // Keep whatever arrived, so the conversation stays consistent with what was shown.
+    session.messages.push({ role: 'assistant', content: fullContent, timestamp: Date.now() });
+    await upsertChatSession(session);
+    safePostMessage(port, { type: 'AI_DONE' });
+    if (streamError ?? stopNote) {
+      safePostMessage(port, { type: 'AI_ERROR', error: (streamError ?? stopNote) as string });
+    }
+    return streamError === null && stopReason !== 'max_tokens' && stopReason !== 'refusal';
+  } finally {
+    emitCompanion({ type: 'ai', active: false });
   }
-
-  // Persist the complete assistant message
-  const assistantMsg: ChatMessage = {
-    role: 'assistant',
-    content: fullContent,
-    timestamp: Date.now(),
-  };
-  session.messages.push(assistantMsg);
-  await upsertChatSession(session);
-
-  safePostMessage(port, { type: 'AI_DONE' });
 }
 
-async function streamAIResponse(
-  port: chrome.runtime.Port,
-  session: ChatSession,
-): Promise<void> {
+/** Refreshes a session's problem snapshot if the page has since given us a better one. */
+async function refreshSessionContext(session: ChatSession): Promise<void> {
+  await ensureContextHydrated();
+  if (currentProblemContext && currentProblemContext.slug === session.problemSlug) {
+    session.problemContext = currentProblemContext;
+  }
+}
+
+async function latestVerdict(): Promise<LatestVerdict | null> {
+  const s = await chrome.storage.session.get('latestVerdict');
+  return (s.latestVerdict as LatestVerdict | undefined) ?? null;
+}
+
+async function streamAIResponse(port: chrome.runtime.Port, session: ChatSession): Promise<void> {
+  await refreshSessionContext(session);
   const ctx = session.problemContext;
-  const systemPrompt = buildSystemPrompt({
+  const now = Date.now();
+  // Read the editor on every message: the student keeps typing between turns.
+  const [code, allSubs, latest] = await Promise.all([
+    getFreshCode(),
+    getAllSubmissions(),
+    latestVerdict(),
+  ]);
+  const forProblem = allSubs.filter((s) => s.problemSlug === session.problemSlug);
+  const prompt = buildTutorPrompt({
     problemTitle: ctx?.title ?? 'Unknown Problem',
     problemDifficulty: ctx?.difficulty ?? 'Medium',
     problemTags: ctx?.topicTags ?? [],
     problemStatement: ctx?.statement ?? '',
-    userCurrentCode: ctx?.currentCode,
+    userCurrentCode: code,
+    hintLevel: describeHintLevel(session.hintLevel),
+    learnerProfile: describeLearner(allSubs, ctx?.topicTags ?? []),
+    attemptHistory: describeAttempts(forProblem, now),
+    latestSubmission: describeLatest(latest, session.problemSlug, now),
   });
-  await streamAIResponseWithPrompt(port, session, systemPrompt);
+  await streamAIResponseWithPrompt(port, session, { ...prompt, maxTokens: 4096, effort: 'low' });
 }
 
 function safePostMessage(port: chrome.runtime.Port, msg: unknown): void {
@@ -372,7 +463,7 @@ function safePostMessage(port: chrome.runtime.Port, msg: unknown): void {
 }
 
 // ── AI Chat Port ──────────────────────────────────────────────────────────────
-// Long-lived connection from the chat window; handles streaming via SSE.
+// Long-lived connection from the side panel's chat; handles streaming via SSE.
 
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'ai-chat') return;
@@ -384,7 +475,7 @@ chrome.runtime.onConnect.addListener((port) => {
           const sessionId = msg.sessionId as string;
           const session = await getChatSession(sessionId);
           if (!session) {
-            safePostMessage(port, { type: 'AI_ERROR', error: 'Session not found.' });
+            safePostMessage(port, { type: 'AI_ERROR', error: 'That conversation no longer exists. Start a new chat.' });
             return;
           }
           safePostMessage(port, { type: 'SESSION', session });
@@ -398,16 +489,14 @@ chrome.runtime.onConnect.addListener((port) => {
 
         if (msg.type === 'SEND') {
           const sessionId = msg.sessionId as string;
-          const content = msg.content as string;
           const session = await getChatSession(sessionId);
           if (!session) return;
 
-          const userMsg: ChatMessage = {
-            role: 'user',
-            content,
-            timestamp: Date.now(),
-          };
-          session.messages.push(userMsg);
+          // `hintLevel` is set when the student pressed the hint button for this message.
+          if (typeof msg.hintLevel === 'number') {
+            session.hintLevel = Math.min(MAX_HINT_LEVEL, Math.max(0, msg.hintLevel));
+          }
+          session.messages.push({ role: 'user', content: msg.content as string, timestamp: Date.now() });
           await upsertChatSession(session);
 
           await streamAIResponse(port, session);
@@ -416,12 +505,16 @@ chrome.runtime.onConnect.addListener((port) => {
         if (msg.type === 'NEW_CONVERSATION') {
           const currentSessionId = msg.currentSessionId as string;
           const old = await getChatSession(currentSessionId);
+          await ensureContextHydrated();
+          // Follow the page if the student has moved on to another problem.
+          const context = currentProblemContext ?? old?.problemContext ?? null;
           const newSession: ChatSession = {
             id: crypto.randomUUID(),
-            problemSlug: old?.problemSlug ?? null,
-            problemContext: old?.problemContext ?? null,
+            problemSlug: context?.slug ?? null,
+            problemContext: context,
             startedAt: Date.now(),
             messages: [],
+            hintLevel: 0,
           };
           await upsertChatSession(newSession);
           safePostMessage(port, { type: 'SESSION', session: newSession });
@@ -429,34 +522,40 @@ chrome.runtime.onConnect.addListener((port) => {
 
         if (msg.type === 'SEND_COPILOT') {
           const sessionId = msg.sessionId as string;
-          const content = msg.content as string;
           const session = await getChatSession(sessionId);
           if (!session) return;
 
-          const freshCode = await getFreshCode();
-
-          const userMsg: ChatMessage = { role: 'user', content, timestamp: Date.now() };
-          session.messages.push(userMsg);
+          session.messages.push({ role: 'user', content: msg.content as string, timestamp: Date.now() });
           await upsertChatSession(session);
+          await refreshSessionContext(session);
 
+          const now = Date.now();
+          const [freshCode, forProblem, latest] = await Promise.all([
+            getFreshCode(),
+            session.problemSlug ? getSubmissionsByProblem(session.problemSlug) : Promise.resolve([]),
+            latestVerdict(),
+          ]);
           const ctx = session.problemContext;
-          const copilotSystemPrompt = buildCopilotPrompt({
+          const prompt = buildCopilotPrompt({
             problemTitle: ctx?.title ?? 'Unknown Problem',
             problemDifficulty: ctx?.difficulty ?? 'Medium',
             problemTags: ctx?.topicTags ?? [],
             problemStatement: ctx?.statement ?? '',
             userCurrentCode: freshCode,
+            attemptHistory: describeAttempts(forProblem, now),
+            latestSubmission: describeLatest(latest, session.problemSlug, now),
           });
 
-          await streamAIResponseWithPrompt(port, session, copilotSystemPrompt);
+          // A full file plus thinking needs room; see the migration guide's coding guidance.
+          const complete = await streamAIResponseWithPrompt(port, session, { ...prompt, maxTokens: 16000 });
 
-          // Extract code block from the assistant's response and write to editor
+          // Only write a reply that finished: a truncated file would break their code.
           const lastMsg = session.messages[session.messages.length - 1];
-          if (lastMsg?.role === 'assistant') {
+          if (complete && lastMsg?.role === 'assistant') {
             const code = extractCodeBlock(lastMsg.content);
             if (code) {
               try {
-                await injectCodeIntoEditor(code);
+                await writeCodeToEditor(code);
                 safePostMessage(port, { type: 'CODE_WRITTEN' });
               } catch (err) {
                 safePostMessage(port, {
@@ -464,6 +563,8 @@ chrome.runtime.onConnect.addListener((port) => {
                   reason: err instanceof Error ? err.message : String(err),
                 });
               }
+            } else {
+              safePostMessage(port, { type: 'CODE_WRITE_FAILED', reason: 'The reply had no code block to write.' });
             }
           }
         }
@@ -509,15 +610,62 @@ addMessageListener('CONTENT_URL_CHANGED', (msg) => {
   })();
 });
 
-addMessageListener('CONTENT_SUBMISSION_DETECTED', (msg) => {
+addMessageListener('CONTENT_SUBMISSION_DETECTED', (msg, sender) => {
   void (async () => {
+    let problem: Awaited<ReturnType<typeof getProblemMetadata>> | null = null;
     try {
-      const problem = await getProblemMetadata(msg.problemSlug);
+      problem = await getProblemMetadata(msg.problemSlug);
       await upsertProblem(problem);
     } catch {
       // non-fatal
     }
+    if (!msg.result) return;
+
+    // Store the submission now instead of waiting for the next full sync, so
+    // stats, streaks and the tutor see it straight away.
+    const now = Date.now();
+    await ensureContextHydrated();
+    if (sender.tab?.id !== undefined) currentTabId = sender.tab.id;
+    const before = await getAllSubmissions();
+    const alreadyStored = before.some((s) => s.id === msg.submissionId);
+    const submission: Submission = {
+      id: msg.submissionId,
+      problemSlug: msg.problemSlug,
+      problemId: problem?.id ?? 0,
+      title: problem?.title ?? currentProblemContext?.title ?? msg.problemSlug,
+      difficulty: problem?.difficulty ?? currentProblemContext?.difficulty ?? 'Medium',
+      topicTags: problem?.topicTags ?? [],
+      status: msg.result.status,
+      language: msg.result.language,
+      timestamp: now,
+      runtime: msg.result.runtime,
+      memory: msg.result.memory,
+    };
+    if (!alreadyStored) await upsertSubmission(submission);
+
+    const verdict: LatestVerdict = { slug: msg.problemSlug, result: msg.result, at: now };
+    await chrome.storage.session.set({ latestVerdict: verdict });
+
+    // The page already reacted to its own verdict; this one is for the side panel.
+    emitCompanion(
+      { type: 'verdict', status: msg.result.status, passed: msg.result.passed, total: msg.result.total },
+      false,
+    );
+
+    // A streak milestone is reached by the first submission of the day.
+    if (!alreadyStored) {
+      const wasPractisedToday = computeStreaks(before, now).practisedToday;
+      const after = computeStreaks([...before, submission], now);
+      if (!wasPractisedToday && isStreakMilestone(after.current)) {
+        emitCompanion({ type: 'streak', days: after.current });
+      }
+    }
   })();
+});
+
+addMessageListener('CONTENT_IDLE_CHANGED', (msg) => {
+  // The page noticed the user went quiet or came back; let the panel's Blink follow.
+  emitCompanion({ type: msg.idle ? 'idle' : 'activity' }, false);
 });
 
 addMessageListener('CONTENT_PROBLEM_CONTEXT', (msg, sender) => {
