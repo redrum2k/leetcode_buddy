@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LeetCode Buddy: companion concepts</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --ink:#1c1e2e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:#f4f3ef; color:var(--ink); }
+  header { padding:28px 32px 8px; max-width:1180px; margin:0 auto; }
+  h1 { font-size:22px; margin:0 0 4px; letter-spacing:-.01em; }
+  header p { margin:0; color:#5b5e70; max-width:70ch; }
+  main { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:20px; padding:20px 32px 40px; max-width:1180px; margin:0 auto; }
+  @media (max-width:900px){ main { grid-template-columns:1fr; } }
+  .card { background:#fff; border-radius:20px; padding:22px; box-shadow:0 1px 0 rgba(0,0,0,.04), 0 8px 24px rgba(28,30,46,.06); display:flex; flex-direction:column; gap:14px; }
+  .tag { font-size:12px; font-weight:700; letter-spacing:.08em; color:#8a8da0; }
+  .hero { height:190px; border-radius:16px; display:grid; place-items:center; }
+  .hero svg { width:150px; height:150px; }
+  h2 { margin:0; font-size:20px; }
+  .line { margin:0; color:#3b3e52; min-height:4.5em; }
+  .strip { border-radius:12px; padding:10px 8px 6px; display:grid; grid-template-columns:repeat(4,1fr); }
+  .strip.light { background:#ffffff; border:1px solid #e6e6e6; }
+  .strip.dark { background:#1a1a1a; }
+  .strip figure { margin:0; text-align:center; }
+  .strip svg { width:48px; height:48px; }
+  .strip figcaption { font-size:11px; color:#8a8da0; margin-top:2px; }
+  .label { font-size:12px; color:#6b6e80; margin:2px 0 -8px; }
+  .icons { display:flex; align-items:center; gap:14px; color:#6b6e80; font-size:12px; }
+  .icons svg:nth-of-type(1){ width:16px; height:16px; } .icons svg:nth-of-type(2){ width:32px; height:32px; }
+  .halo * { fill:#fff !important; stroke:#fff !important; stroke-width:7px !important; stroke-linejoin:round; stroke-linecap:round; }
+  .halo .pulse, .halo .dots circle { animation:none !important; opacity:1; }
+  .bob { animation:bob 3.2s ease-in-out infinite; transform-origin:50% 100%; }
+  .pulse { animation:pulse 1.1s ease-in-out infinite; }
+  .dots circle { animation:pulse 1s ease-in-out infinite; } .dots circle:nth-child(2){ animation-delay:.15s } .dots circle:nth-child(3){ animation-delay:.3s }
+  @keyframes bob { 50% { transform:translateY(-2px); } }
+  @keyframes pulse { 50% { opacity:.35; } }
+  @media (prefers-reduced-motion: reduce) { .bob, .pulse, .dots circle { animation:none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Three companion concepts</h1>
+  <p>Each is shown large, then at the real 48px page size on LeetCode's light and dark backgrounds in four of its states, and as a toolbar icon. These are sketches to choose a direction; the chosen one gets the full set of states and proper motion.</p>
+</header>
+<main id="main"></main>
+<script>
+const INK = '#1c1e2e';
+const S = `stroke="${INK}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"`;
+
+/* A — Blink, a firefly. Its lantern tail is the status light. */
+function blink(state) {
+  const tail = { idle:'#d6f45c', think:'#e6ff6e', celebrate:'#6fe39a', doze:'#c3c6d1' }[state];
+  const eyes = {
+    idle: `<circle cx="26" cy="24" r="4.6" fill="#fff"/><circle cx="38" cy="24" r="4.6" fill="#fff"/><circle cx="26.5" cy="24.5" r="2.3" fill="${INK}"/><circle cx="37.5" cy="24.5" r="2.3" fill="${INK}"/>`,
+    think: `<circle cx="26" cy="24" r="4.6" fill="#fff"/><circle cx="38" cy="24" r="4.6" fill="#fff"/><circle cx="27.6" cy="22.4" r="2.3" fill="${INK}"/><circle cx="39.6" cy="22.4" r="2.3" fill="${INK}"/>`,
+    celebrate: `<path d="M22 26 q4 -6 8 0 M34 26 q4 -6 8 0" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>`,
+    doze: `<path d="M22 24 q4 4 8 0 M34 24 q4 4 8 0" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>`,
+  }[state];
+  const mouth = state === 'celebrate'
+    ? `<path d="M28 30 q4 5 8 0 z" fill="#ff8fa8"/>`
+    : state === 'doze' ? `<circle cx="32" cy="31" r="1.4" fill="#fff"/>`
+    : `<path d="M29 30 q3 2.5 6 0" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>`;
+  const extra = state === 'celebrate'
+    ? `<path d="M13 50 l-5 3 M51 50 l5 3 M32 60 v3 M17 57 l-3 4 M47 57 l3 4" stroke="#6fe39a" stroke-width="2.5" stroke-linecap="round"/>`
+    : state === 'doze' ? `<text x="48" y="14" font-size="11" font-weight="800" fill="#8a8da0" font-family="system-ui">z</text>` : '';
+  const wingRot = state === 'celebrate' ? 45 : state === 'doze' ? 10 : 25;
+  const body = `
+    <ellipse cx="17" cy="33" rx="11" ry="6.5" transform="rotate(${-wingRot} 24 34)" fill="#dcebff" ${S}/>
+    <ellipse cx="47" cy="33" rx="11" ry="6.5" transform="rotate(${wingRot} 40 34)" fill="#dcebff" ${S}/>
+    <ellipse cx="32" cy="46" rx="10.5" ry="11.5" fill="${tail}" ${S} class="${state==='think'?'pulse':''}"/>
+    <path d="M24 12 q-3 -8 -8 -7 M40 12 q3 -8 8 -7" fill="none" ${S}/>
+    <circle cx="16" cy="5" r="2.4" fill="${tail}" ${S}/><circle cx="48" cy="5" r="2.4" fill="${tail}" ${S}/>
+    <circle cx="32" cy="24" r="14" fill="#30345a" ${S}/>`;
+  const face = `<path d="M23 46 q9 3.5 18 0" fill="none" stroke="${INK}" stroke-width="1.5" opacity=".45" stroke-linecap="round"/>
+    <circle cx="21.5" cy="29" r="2" fill="#ff8fa8" opacity=".7"/><circle cx="42.5" cy="29" r="2" fill="#ff8fa8" opacity=".7"/>${eyes}${mouth}`;
+  const glow = state === 'doze' ? '' : `<circle cx="32" cy="46" r="17" fill="${tail}" opacity=".28" class="${state==='think'?'pulse':''}"/>`;
+  return wrap(glow, body, face + extra);
+}
+
+/* B — Brace, a little code critter with curly-brace arms and a screen face. */
+function brace(state) {
+  const mint = '#9ff5d8';
+  const up = state === 'celebrate' ? -6 : state === 'doze' ? 3 : 0;
+  const screen = {
+    idle: `<rect x="24.5" y="24" width="4.5" height="8" rx="2.2" fill="${mint}"/><rect x="35" y="24" width="4.5" height="8" rx="2.2" fill="${mint}"/>`,
+    think: `<g class="dots"><circle cx="26" cy="28.5" r="2" fill="${mint}"/><circle cx="32" cy="28.5" r="2" fill="${mint}"/><circle cx="38" cy="28.5" r="2" fill="${mint}"/></g>`,
+    celebrate: `<path d="M23.5 31 l3.5 -5 l3.5 5 M33.5 31 l3.5 -5 l3.5 5" fill="none" stroke="${mint}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+    doze: `<path d="M24 29 h6 M34 29 h6" stroke="${mint}" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>`,
+  }[state];
+  const mouth = state === 'celebrate' ? `<path d="M28 43 q4 4.5 8 0 z" fill="${INK}"/>` : `<path d="M28.5 43.5 q3.5 2.5 7 0" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>`;
+  const extra = state === 'celebrate' ? `<path d="M8 10 l2 4 M56 10 l-2 4 M32 2 v4" stroke="#8b7cf6" stroke-width="2.5" stroke-linecap="round"/>`
+    : state === 'doze' ? `<text x="50" y="12" font-size="11" font-weight="800" fill="#8a8da0" font-family="system-ui">z</text>` : '';
+  const body = `
+    <path transform="translate(0 ${up})" d="M12 21 q-5 0 -5 5 v4.5 q0 4 -4 4 q4 0 4 4 v4.5 q0 5 5 5" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path transform="translate(0 ${up})" d="M52 21 q5 0 5 5 v4.5 q0 4 4 4 q-4 0 -4 4 v4.5 q0 5 -5 5" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="22" y="49" width="7" height="7" rx="3" fill="#6f60dd" ${S}/><rect x="35" y="49" width="7" height="7" rx="3" fill="#6f60dd" ${S}/>
+    <path d="M32 15 v-6" ${S}/><circle cx="32" cy="7.5" r="2.6" fill="${mint}" ${S} class="${state==='think'?'pulse':''}"/>
+    <rect x="15" y="14" width="34" height="37" rx="12" fill="#8b7cf6" ${S}/>`;
+  const face = `<rect x="20" y="20" width="24" height="17" rx="6.5" fill="${INK}"/>${screen}${mouth}${extra}`;
+  return wrap('', body, face);
+}
+
+/* C — Sprig, a potted seedling. It grows a leaf per streak milestone. */
+function sprig(state) {
+  const rot = { idle:0, think:-10, celebrate:-14, doze:38 }[state];
+  const eyes = {
+    idle: `<circle cx="26" cy="46" r="2.3" fill="${INK}"/><circle cx="38" cy="46" r="2.3" fill="${INK}"/>`,
+    think: `<circle cx="27" cy="44.6" r="2.3" fill="${INK}"/><circle cx="39" cy="44.6" r="2.3" fill="${INK}"/>`,
+    celebrate: `<path d="M23 47.5 q3 -4.5 6 0 M35 47.5 q3 -4.5 6 0" fill="none" stroke="${INK}" stroke-width="2.3" stroke-linecap="round"/>`,
+    doze: `<path d="M23 45.5 q3 3 6 0 M35 45.5 q3 3 6 0" fill="none" stroke="${INK}" stroke-width="2.3" stroke-linecap="round"/>`,
+  }[state];
+  const mouth = state === 'celebrate' ? `<path d="M29 50 q3 4 6 0 z" fill="${INK}"/>`
+    : state === 'think' ? `<circle cx="33" cy="51" r="1.5" fill="${INK}"/>`
+    : `<path d="M29.5 50.5 q2.5 2 5 0" fill="none" stroke="${INK}" stroke-width="1.8" stroke-linecap="round"/>`;
+  const flower = state === 'celebrate'
+    ? `<g ${S}><circle cx="32" cy="6" r="3.4" fill="#ff8fb3"/><circle cx="26.6" cy="10" r="3.4" fill="#ff8fb3"/><circle cx="37.4" cy="10" r="3.4" fill="#ff8fb3"/><circle cx="28.8" cy="16" r="3.4" fill="#ff8fb3"/><circle cx="35.2" cy="16" r="3.4" fill="#ff8fb3"/><circle cx="32" cy="11.5" r="3" fill="#ffe066"/></g>` : '';
+  const stemTop = state === 'celebrate' ? 16 : 20;
+  const extra = state === 'doze' ? `<text x="49" y="16" font-size="11" font-weight="800" fill="#8a8da0" font-family="system-ui">z</text>`
+    : state === 'think' ? `<path d="M47 8 q4 -5 7 -1 q2 3 -3 5 M51 17 v.5" fill="none" stroke="#3fbf7f" stroke-width="2.4" stroke-linecap="round"/>` : '';
+  const body = `
+    <path d="M32 34 q-1.5 -7 0 -${34 - stemTop}" fill="none" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/>
+    <path transform="rotate(${-rot} 32 26)" d="M32 26 q-15 -2 -18 -13 q15 -3 18 13 z" fill="#52d391" ${S}/>
+    <path transform="rotate(${rot} 32 24)" d="M32 24 q15 -2 18 -13 q-15 -3 -18 13 z" fill="#3fbf7f" ${S}/>
+    ${flower}
+    <path d="M15 36 h34 l-3.5 19 q-1 5 -6 5 h-15 q-5 0 -6 -5 z" fill="#fff3e2" ${S}/>
+    <rect x="12" y="31" width="40" height="8" rx="4" fill="#f6cfa6" ${S}/>`;
+  const face = `<circle cx="22.5" cy="50" r="2" fill="#ff8fa8" opacity=".7"/><circle cx="41.5" cy="50" r="2" fill="#ff8fa8" opacity=".7"/>${eyes}${mouth}${extra}`;
+  return wrap('', body, face);
+}
+
+function wrap(under, body, over, cls = '') {
+  return `<svg viewBox="-2 -4 68 72" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g class="${cls}">${under}<g class="halo">${body}</g>${body}${over}</g></svg>`;
+}
+
+const concepts = [
+  { tag:'A', name:'Blink, the firefly', fn:blink, bg:'#eef1fb',
+    line:'A helpful bug for hunting bugs. Its lantern tail is the status light: it pulses while the tutor thinks, flashes green on Accepted, and dims when it dozes.' },
+  { tag:'B', name:'Brace, the code critter', fn:brace, bg:'#f0edff',
+    line:'A small screen-faced creature with curly braces for arms. The most "developer tool" of the three: its screen shows eyes, loading dots or a cheer, and the braces lift when it celebrates.' },
+  { tag:'C', name:'Sprig, the seedling', fn:sprig, bg:'#eaf7ef',
+    line:'A calm potted sprout that grows with you. Leaves perk up for a new problem, droop when it dozes, it flowers on Accepted, and streak milestones add a leaf.' },
+];
+const states = [['idle','Idle'],['think','Thinking'],['celebrate','Accepted'],['doze','Dozing']];
+document.getElementById('main').innerHTML = concepts.map(c => `
+  <section class="card">
+    <div class="tag">CONCEPT ${c.tag}</div>
+    <div class="hero" style="background:${c.bg}"><div class="bob">${c.fn('idle')}</div></div>
+    <h2>${c.name}</h2>
+    <p class="line">${c.line}</p>
+    <div class="label">48px on LeetCode light</div>
+    <div class="strip light">${states.map(([s,l]) => `<figure>${c.fn(s)}<figcaption>${l}</figcaption></figure>`).join('')}</div>
+    <div class="label">48px on LeetCode dark</div>
+    <div class="strip dark">${states.map(([s,l]) => `<figure>${c.fn(s)}<figcaption>${l}</figcaption></figure>`).join('')}</div>
+    <div class="icons">${c.fn('idle')}${c.fn('idle')}<span>toolbar icon at 16px and 32px (will be simplified at 16px)</span></div>
+  </section>`).join('');
+</script>
+</body>
+</html>
