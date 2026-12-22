@@ -1,12 +1,8 @@
 import { useState, useEffect } from 'react';
 import { usePrefs } from '../hooks/usePrefs';
 import type { ThemePreference, FontSize } from '@/types';
+import { MODELS, DEFAULT_MODEL, resolveModel } from '@/lib/ai/models';
 
-const MODELS = [
-  { id: 'claude-sonnet-4-5', label: 'Claude Sonnet 4.5 (recommended)' },
-  { id: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5 (fast, cheap)' },
-  { id: 'claude-opus-4-7', label: 'Claude Opus 4.7 (most capable)' },
-];
 
 interface SettingsPanelProps {
   onClose: () => void;
@@ -15,7 +11,7 @@ interface SettingsPanelProps {
 export function SettingsPanel({ onClose }: SettingsPanelProps) {
   const { prefs, updatePref } = usePrefs();
   const [apiKey, setApiKey] = useState('');
-  const [model, setModel] = useState('claude-sonnet-4-5');
+  const [model, setModel] = useState(DEFAULT_MODEL);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -23,7 +19,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
       .get(['anthropicApiKey', 'selectedModel'])
       .then((result) => {
         if (result.anthropicApiKey) setApiKey(result.anthropicApiKey as string);
-        if (result.selectedModel) setModel(result.selectedModel as string);
+        if (result.selectedModel) setModel(resolveModel(result.selectedModel));
       });
   }, []);
 

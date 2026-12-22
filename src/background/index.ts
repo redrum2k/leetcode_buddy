@@ -17,6 +17,7 @@ import {
   getProblemMetadata,
   getStudyPlanDetail,
 } from '@/lib/graphql/queries';
+import { resolveModel, migrateStoredModel } from '@/lib/ai/models';
 import { buildSystemPrompt } from '@/lib/ai/systemPrompt';
 import { buildCopilotPrompt, extractCodeBlock } from '@/lib/ai/copilotPrompt';
 import type { Submission, Difficulty, ProblemContext, ChatSession, ChatMessage } from '@/types';
@@ -69,6 +70,9 @@ if (chrome.sidePanel) {
 // If the SW was killed mid-backfill, the flag stays true forever. Reset it on every startup
 // so StatsTab's trigger can fire a fresh backfill when the panel next opens.
 void chrome.storage.local.set({ backfillInProgress: false });
+
+// A model picked in an older version may have been retired since.
+void migrateStoredModel();
 
 // ── webRequest observer ───────────────────────────────────────────────────────
 // Registered at top-level so it survives service worker restarts.
@@ -241,7 +245,7 @@ async function streamAIResponseWithPrompt(
 ): Promise<void> {
   const stored = await chrome.storage.local.get(['anthropicApiKey', 'selectedModel']);
   const apiKey = stored.anthropicApiKey as string | undefined;
-  const model = (stored.selectedModel as string | undefined) ?? 'claude-sonnet-4-5';
+  const model = resolveModel(stored.selectedModel);
 
   if (!apiKey) {
     safePostMessage(port, {
