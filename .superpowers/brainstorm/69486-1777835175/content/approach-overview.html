@@ -1,0 +1,117 @@
+<h2>How should the panel attach to the screen?</h2>
+<p class="subtitle">Three distinct approaches — each with different trade-offs for feel, implementation cost, and compatibility with LeetCode's layout.</p>
+
+<div style="display: flex; gap: 24px; margin-top: 24px; flex-wrap: wrap;">
+
+  <!-- Option A: Chrome Side Panel -->
+  <div class="card" data-choice="a" onclick="toggleSelect(this)" style="flex: 1; min-width: 260px;">
+    <div class="card-image" style="background: #0f0f0f; padding: 16px; height: 200px; position: relative; overflow: hidden; border-radius: 8px 8px 0 0;">
+      <!-- Browser chrome -->
+      <div style="background: #2a2a2a; border-radius: 6px 6px 0 0; padding: 6px 10px; display: flex; gap: 6px; align-items: center; margin-bottom: 0;">
+        <div style="width: 8px; height: 8px; border-radius: 50%; background: #ef4743;"></div>
+        <div style="width: 8px; height: 8px; border-radius: 50%; background: #ffa116;"></div>
+        <div style="width: 8px; height: 8px; border-radius: 50%; background: #00b8a3;"></div>
+        <div style="flex:1; background: #1a1a1a; border-radius: 4px; height: 14px; margin-left: 8px;"></div>
+        <div style="width: 16px; height: 16px; background: #ffa116; border-radius: 3px; margin-left: 4px;" title="Side panel toggle"></div>
+      </div>
+      <!-- Page + panel -->
+      <div style="display: flex; height: 160px; border: 1px solid #333; border-top: none; border-radius: 0 0 6px 6px; overflow: hidden;">
+        <!-- LeetCode page -->
+        <div style="flex: 1; background: #1a1a1a; padding: 8px; display: flex; flex-direction: column; gap: 4px;">
+          <div style="height: 10px; background: #282828; border-radius: 3px; width: 60%;"></div>
+          <div style="height: 8px; background: #282828; border-radius: 3px; width: 90%;"></div>
+          <div style="height: 8px; background: #282828; border-radius: 3px; width: 75%;"></div>
+          <div style="flex:1; background: #222; border-radius: 3px; margin-top: 4px; font-size: 9px; color: #555; display: flex; align-items: center; justify-content: center;">Monaco Editor</div>
+        </div>
+        <!-- Native side panel -->
+        <div style="width: 100px; background: #1e1e1e; border-left: 1px solid #333; padding: 6px; display: flex; flex-direction: column; gap: 4px;">
+          <div style="font-size: 8px; color: #ffa116; font-weight: bold; margin-bottom: 2px;">Leetcode Buddy</div>
+          <div style="height: 6px; background: #282828; border-radius: 2px;"></div>
+          <div style="height: 6px; background: #282828; border-radius: 2px;"></div>
+          <div style="flex: 1; background: #282828; border-radius: 2px;"></div>
+          <div style="height: 16px; background: #ffa116; border-radius: 3px; font-size: 7px; color: #1a1a1a; display:flex;align-items:center;justify-content:center;">Ask</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A — Chrome Side Panel API</h3>
+      <p>Native browser sidebar (like Gemini or Reading Mode). Opens alongside the page, resizable by dragging the divider. No page layout changes needed.</p>
+      <div class="pros-cons" style="font-size: 12px; margin-top: 8px;">
+        <div class="pros"><h4>Pros</h4><ul><li>Native feel</li><li>Persists across tabs</li><li>Resizable</li></ul></div>
+        <div class="cons"><h4>Cons</h4><ul><li>Chrome 114+ only</li><li>Compresses LeetCode horizontally</li></ul></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Option B: Injected Sidebar -->
+  <div class="card" data-choice="b" onclick="toggleSelect(this)" style="flex: 1; min-width: 260px;">
+    <div class="card-image" style="background: #0f0f0f; padding: 16px; height: 200px; position: relative; overflow: hidden; border-radius: 8px 8px 0 0;">
+      <div style="background: #2a2a2a; border-radius: 6px 6px 0 0; padding: 6px 10px; display: flex; gap: 6px; align-items: center; margin-bottom: 0;">
+        <div style="width: 8px; height: 8px; border-radius: 50%; background: #ef4743;"></div>
+        <div style="width: 8px; height: 8px; border-radius: 50%; background: #ffa116;"></div>
+        <div style="width: 8px; height: 8px; border-radius: 50%; background: #00b8a3;"></div>
+        <div style="flex:1; background: #1a1a1a; border-radius: 4px; height: 14px; margin-left: 8px;"></div>
+      </div>
+      <div style="height: 160px; border: 1px solid #333; border-top: none; border-radius: 0 0 6px 6px; overflow: hidden; position: relative; background: #1a1a1a; display: flex;">
+        <!-- Compressed LeetCode -->
+        <div style="flex: 1; background: #1a1a1a; padding: 8px; display: flex; flex-direction: column; gap: 4px;">
+          <div style="height: 10px; background: #282828; border-radius: 3px; width: 60%;"></div>
+          <div style="height: 8px; background: #282828; border-radius: 3px; width: 90%;"></div>
+          <div style="flex:1; background: #222; border-radius: 3px; margin-top: 4px; font-size: 9px; color: #555; display: flex; align-items: center; justify-content: center;">Monaco Editor</div>
+        </div>
+        <!-- Injected panel -->
+        <div style="width: 110px; background: #1e1e1e; border-left: 2px solid #ffa116; padding: 6px; display: flex; flex-direction: column; gap: 4px;">
+          <div style="font-size: 7px; color: #ffa116; font-weight: bold; margin-bottom: 2px;">● Buddy Chat</div>
+          <div style="flex: 1; background: #282828; border-radius: 2px; display: flex; align-items: center; justify-content: center; font-size: 7px; color: #555;">messages</div>
+          <div style="height: 16px; background: #282828; border-radius: 2px; display:flex;align-items:center;padding:0 4px;font-size:7px;color:#555;">Ask Buddy…</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B — Injected Sidebar</h3>
+      <p>Content script injects a fixed panel directly into the LeetCode page DOM. LeetCode's layout shifts left to make room. Fully within the page.</p>
+      <div class="pros-cons" style="font-size: 12px; margin-top: 8px;">
+        <div class="pros"><h4>Pros</h4><ul><li>Works on all Chrome versions</li><li>Feels embedded in page</li><li>No popup at all</li></ul></div>
+        <div class="cons"><h4>Cons</h4><ul><li>LeetCode CSS may fight injected styles</li><li>Fragile if LeetCode updates layout</li></ul></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Option C: Floating Overlay -->
+  <div class="card" data-choice="c" onclick="toggleSelect(this)" style="flex: 1; min-width: 260px;">
+    <div class="card-image" style="background: #0f0f0f; padding: 16px; height: 200px; position: relative; overflow: hidden; border-radius: 8px 8px 0 0;">
+      <div style="background: #2a2a2a; border-radius: 6px 6px 0 0; padding: 6px 10px; display: flex; gap: 6px; align-items: center; margin-bottom: 0;">
+        <div style="width: 8px; height: 8px; border-radius: 50%; background: #ef4743;"></div>
+        <div style="width: 8px; height: 8px; border-radius: 50%; background: #ffa116;"></div>
+        <div style="width: 8px; height: 8px; border-radius: 50%; background: #00b8a3;"></div>
+        <div style="flex:1; background: #1a1a1a; border-radius: 4px; height: 14px; margin-left: 8px;"></div>
+      </div>
+      <div style="height: 160px; border: 1px solid #333; border-top: none; border-radius: 0 0 6px 6px; overflow: hidden; position: relative; background: #1a1a1a; padding: 8px;">
+        <!-- Full LeetCode behind -->
+        <div style="display: flex; flex-direction: column; gap: 4px; opacity: 0.6;">
+          <div style="height: 10px; background: #282828; border-radius: 3px; width: 60%;"></div>
+          <div style="height: 8px; background: #282828; border-radius: 3px; width: 90%;"></div>
+          <div style="height: 8px; background: #282828; border-radius: 3px; width: 75%;"></div>
+          <div style="height: 70px; background: #222; border-radius: 3px; margin-top: 4px;"></div>
+        </div>
+        <!-- Floating panel -->
+        <div style="position: absolute; top: 12px; right: 8px; width: 110px; background: #1e1e1e; border: 1px solid #ffa116; border-radius: 8px; padding: 6px; box-shadow: 0 4px 20px rgba(0,0,0,0.6);">
+          <div style="font-size: 7px; color: #ffa116; font-weight: bold; margin-bottom: 4px; display:flex;justify-content:space-between;">Buddy Chat <span style="color:#555; cursor:pointer;">−</span></div>
+          <div style="height: 55px; background: #282828; border-radius: 2px; margin-bottom: 4px; display: flex; align-items: center; justify-content: center; font-size: 7px; color: #555;">messages</div>
+          <div style="height: 14px; background: #282828; border-radius: 2px; display:flex;align-items:center;padding:0 4px;font-size:7px;color:#555;">Ask…</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C — Floating / Collapsible Panel</h3>
+      <p>Injected overlay that floats over the page. Resizable and minimizable. LeetCode layout is untouched underneath — the panel just sits on top.</p>
+      <div class="pros-cons" style="font-size: 12px; margin-top: 8px;">
+        <div class="pros"><h4>Pros</h4><ul><li>No LeetCode layout changes</li><li>Collapsible to an icon</li><li>Most flexible</li></ul></div>
+        <div class="cons"><h4>Cons</h4><ul><li>Can cover editor text</li><li>Feels less native</li></ul></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<p class="subtitle" style="margin-top: 20px; text-align: center;">Click a card to select, then tell me in the terminal — or just reply there.</p>

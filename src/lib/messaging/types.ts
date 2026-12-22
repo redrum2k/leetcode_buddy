@@ -1,4 +1,5 @@
-import type { ProblemContext, StudyPlan, UserPrefs } from '@/types';
+import type { ProblemContext, StudyPlan, SubmissionResult, UserPrefs } from '@/types';
+import type { CompanionEvent } from '@/companion/mood';
 
 export interface ContentUrlChangedMsg {
   type: 'CONTENT_URL_CHANGED';
@@ -10,6 +11,14 @@ export interface ContentSubmissionDetectedMsg {
   type: 'CONTENT_SUBMISSION_DETECTED';
   submissionId: string;
   problemSlug: string;
+  /** Verdict read from LeetCode's own check response; absent if it could not be read. */
+  result?: SubmissionResult;
+}
+
+/** The page went quiet for a while, or the user came back. */
+export interface ContentIdleChangedMsg {
+  type: 'CONTENT_IDLE_CHANGED';
+  idle: boolean;
 }
 
 export interface ContentOpenPopupMsg {
@@ -68,9 +77,22 @@ export interface BgContextUpdatedMsg {
   context: ProblemContext | null;
 }
 
+/** Background → content script: a poll of the submission check endpoint completed. */
+export interface BgSubmissionCompletedMsg {
+  type: 'BG_SUBMISSION_COMPLETED';
+  submissionId: string;
+}
+
+/** Background → side panel and page: something Blink should react to. */
+export interface BgCompanionEventMsg {
+  type: 'BG_COMPANION_EVENT';
+  event: CompanionEvent;
+}
+
 export type AppMessage =
   | ContentUrlChangedMsg
   | ContentSubmissionDetectedMsg
+  | ContentIdleChangedMsg
   | ContentOpenPopupMsg
   | ContentProblemContextMsg
   | PopupTriggerBackfillMsg
@@ -81,7 +103,9 @@ export type AppMessage =
   | BgBackfillProgressMsg
   | BgStatusMsg
   | BgContextMsg
-  | BgContextUpdatedMsg;
+  | BgContextUpdatedMsg
+  | BgSubmissionCompletedMsg
+  | BgCompanionEventMsg;
 
 export type MessageType = AppMessage['type'];
 export type MessageOfType<T extends MessageType> = Extract<AppMessage, { type: T }>;

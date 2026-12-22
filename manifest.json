@@ -15,7 +15,7 @@
   "content_scripts": [
     {
       "matches": ["https://leetcode.com/*"],
-      "js": ["src/content/index.tsx"]
+      "js": ["src/content/index.ts"]
     }
   ],
   "side_panel": {

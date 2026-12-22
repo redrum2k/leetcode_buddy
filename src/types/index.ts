@@ -23,6 +23,17 @@ export interface Submission {
   memory?: string;
 }
 
+/** What LeetCode reported for a submission the moment it finished judging. */
+export interface SubmissionResult {
+  status: SubmissionStatus;
+  language: string;
+  runtime?: string;
+  memory?: string;
+  /** Test cases passed and in total, when LeetCode reports them. */
+  passed?: number;
+  total?: number;
+}
+
 export interface Problem {
   slug: string;
   id: number;
@@ -76,4 +87,6 @@ export interface ChatSession {
   problemContext: ProblemContext | null;
   startedAt: number;
   messages: ChatMessage[];
+  /** Hint ladder position for this conversation: 0 none yet, 1 nudge, 2 approach, 3 pseudocode. */
+  hintLevel?: number;
 }

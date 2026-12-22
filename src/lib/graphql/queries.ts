@@ -1,5 +1,6 @@
+import { normaliseStatus } from '@/lib/status';
 import { gqlFetch } from './client';
-import type { Submission, Problem, StudyPlan, SubmissionStatus, Difficulty } from '@/types';
+import type { Submission, Problem, StudyPlan, Difficulty } from '@/types';
 
 // ── getUserProfile ────────────────────────────────────────────────────────────
 // Query: globalData
@@ -66,17 +67,6 @@ interface SubmissionListData {
   submissionList: { hasNext: boolean; submissions: RawSubmission[] };
 }
 
-function normaliseStatus(display: string): SubmissionStatus {
-  const map: Record<string, SubmissionStatus> = {
-    'Accepted': 'Accepted',
-    'Wrong Answer': 'Wrong Answer',
-    'Time Limit Exceeded': 'Time Limit Exceeded',
-    'Runtime Error': 'Runtime Error',
-    'Compile Error': 'Compile Error',
-    'Memory Limit Exceeded': 'Memory Limit Exceeded',
-  };
-  return map[display] ?? 'Other';
-}
 
 // Returns submissions without difficulty/topicTags/problemId (fetched via getProblemMetadata)
 export async function getSubmissionList(
