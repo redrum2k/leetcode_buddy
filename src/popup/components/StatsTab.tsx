@@ -1,33 +1,60 @@
-import { useCallback, useEffect, useState } from 'react';
-import { sendMessage, addMessageListener } from '@/lib/messaging';
+import { useCallback, useEffect } from 'react';
+import { sendMessage } from '@/lib/messaging';
 import { usePrefs } from '../hooks/usePrefs';
-import { useStats } from '../hooks/useStats';
+import { useStats, TREND_DAYS } from '../hooks/useStats';
 import { ProgressBar } from './ProgressBar';
 import { BackfillProgress } from './BackfillProgress';
 import { ModuleSelector } from './ModuleSelector';
+import { Calendar, StackBar, BarList, AttemptColumns, HourColumns, Columns, SolvedLine } from './charts';
+import { Count, EmptyState, Section, Skeleton, useDataVersion, tint } from '../ui';
+import type { PeriodSummary } from '@/lib/stats/activity';
+import type { SubmissionStatus } from '@/types';
 
-function StatCard({
-  label,
-  value,
-  sub,
-}: {
-  label: string;
-  value: string | number;
-  sub?: string;
-}) {
+function Delta({ now, before, unit = '', higherIsBetter = true }: { now: number; before: number; unit?: string; higherIsBetter?: boolean }) {
+  const d = Math.round(now - before);
+  if (d === 0) return <span className="text-theme-muted">same as before</span>;
+  const good = d > 0 === higherIsBetter;
   return (
-    <div className="bg-theme-surface border border-[var(--color-border)] rounded-lg px-3 py-3 flex flex-col gap-0.5">
-      <span className="text-[10px] uppercase tracking-widest text-[var(--color-muted)] font-semibold">{label}</span>
-      <span className="text-2xl font-bold text-theme-text leading-tight">{value}</span>
-      {sub && <span className="text-[10px] text-[var(--color-muted)] mt-0.5">{sub}</span>}
+    <span className={good ? 'text-theme-good' : 'text-theme-bad'}>
+      <span aria-hidden="true">{d > 0 ? '▲' : '▼'}</span> {d > 0 ? 'up' : 'down'} {Math.abs(d)}
+      {unit}
+    </span>
+  );
+}
+
+function TrendFigure({ label, value, suffix, children }: { label: string; value: number; suffix?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5 min-w-0">
+      <dt className="text-xs text-theme-muted">{label}</dt>
+      <dd className="m-0 text-2xl font-black leading-none tracking-tight">
+        <Count value={value} suffix={suffix} />
+      </dd>
+      <dd className="m-0 text-2xs font-bold">{children}</dd>
     </div>
   );
 }
 
+const pct = (p: PeriodSummary) => (p.acceptanceRate === null ? 0 : Math.round(p.acceptanceRate * 100));
+
+const VERDICT_SHORT: Partial<Record<SubmissionStatus, string>> = {
+  'Time Limit Exceeded': 'Time limit',
+  'Memory Limit Exceeded': 'Memory limit',
+};
+
+function formatSynced(ts: number | null): string {
+  if (!ts) return 'Not synced yet';
+  const min = Math.round((Date.now() - ts) / 60_000);
+  if (min < 1) return 'Synced just now';
+  if (min < 60) return `Synced ${min} min ago`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `Synced ${h} h ago`;
+  return `Synced ${new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+}
+
 export function StatsTab() {
   const { prefs, updatePref, prefsLoaded } = usePrefs();
-  const [refreshKey, setRefreshKey] = useState(0);
-  const { stats, loading } = useStats(prefs.selectedModuleSlug, refreshKey);
+  const version = useDataVersion();
+  const { stats, loading, error } = useStats(prefs.selectedModuleSlug, version);
 
   useEffect(() => {
     if (!prefsLoaded) return;
@@ -35,12 +62,6 @@ export function StatsTab() {
       void sendMessage({ type: 'POPUP_TRIGGER_BACKFILL' });
     }
   }, [prefsLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    return addMessageListener('BG_BACKFILL_PROGRESS', (msg) => {
-      if (msg.phase === 'done') setRefreshKey((k) => k + 1);
-    });
-  }, []);
 
   const handleRefresh = useCallback(async () => {
     await sendMessage({ type: 'POPUP_TRIGGER_BACKFILL' });
@@ -54,97 +75,154 @@ export function StatsTab() {
     [updatePref],
   );
 
-  if (loading) {
+  if (loading) return <Skeleton lines={5} />;
+
+  if (error) {
     return (
-      <div className="flex items-center justify-center h-full text-[var(--color-muted)] text-sm">
-        Loading…
-      </div>
+      <EmptyState
+        mood="encourage"
+        title="Couldn't read your saved submissions"
+        action={<button className="btn btn-primary" onClick={() => void handleRefresh()}>Sync again</button>}
+      >
+        {error}
+      </EmptyState>
     );
   }
 
-  if (!stats) {
+  if (!stats || stats.totalSubmissions === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-4 p-6 text-center">
-        <p className="text-[var(--color-muted)] text-sm">No data yet — sync to get started.</p>
-        <button
-          onClick={handleRefresh}
-          className="px-5 py-2 rounded-lg bg-theme-accent text-theme-on-accent text-sm font-bold hover:bg-theme-accent transition-colors"
+      <div className="flex flex-col h-full">
+        <BackfillProgress />
+        <EmptyState
+          mood={prefs.backfillInProgress ? 'busy' : 'idle'}
+          title={prefs.backfillInProgress ? 'Collecting your submissions' : 'Nothing to show yet'}
+          action={
+            !prefs.backfillInProgress && (
+              <button className="btn btn-primary" onClick={() => void handleRefresh()}>Sync submissions</button>
+            )
+          }
         >
-          Sync Now
-        </button>
+          {prefs.backfillInProgress
+            ? 'This takes a moment the first time. LeetCode is asked politely, a page at a time.'
+            : 'Sign in to LeetCode in this browser, then sync. Your history stays on this computer.'}
+        </EmptyState>
       </div>
     );
   }
 
+  const { streaks, trend, attempts, times } = stats;
+  const solved = stats.easySolved + stats.mediumSolved + stats.hardSolved;
   const planPct = stats.planProgress
     ? Math.round((stats.planProgress.solved / Math.max(1, stats.planProgress.total)) * 100)
     : 0;
-
-  const diffRows = [
-    { label: 'Easy', value: stats.easySolved, color: '#00b8a3' },
-    { label: 'Medium', value: stats.mediumSolved, color: '#ffc01e' },
-    { label: 'Hard', value: stats.hardSolved, color: '#ef4743' },
-  ];
+  const peak = times.peakHour === null ? null : `${String(times.peakHour).padStart(2, '0')}:00`;
 
   return (
-    <div className="p-4 flex flex-col gap-3">
+    <div className="p-4 pb-6 flex flex-col gap-7">
       <BackfillProgress />
 
-      <ModuleSelector currentSlug={prefs.selectedModuleSlug} onSelect={handleModuleChange} />
-
-      {/* Plan progress card */}
-      {stats.activePlan && stats.planProgress && (
-        <div className="bg-theme-surface border border-[var(--color-border)] rounded-lg p-3 flex flex-col gap-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-theme-text truncate max-w-[200px]">
-              {stats.activePlan.name}
-            </span>
-            <span className="text-xs font-bold text-theme-accent shrink-0 ml-2">
-              {stats.planProgress.solved}
-              <span className="text-[var(--color-muted)] font-normal"> / {stats.planProgress.total}</span>
-            </span>
-          </div>
-          <ProgressBar value={planPct} />
-        </div>
-      )}
-
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <StatCard label="Total Submissions" value={stats.totalSubmissions} />
-        <StatCard
-          label="Accepted"
-          value={stats.acceptedSubmissions}
-          sub={`${stats.acceptanceRate}% acceptance rate`}
-        />
-      </div>
-
-      {/* Difficulty breakdown */}
-      <div className="bg-theme-surface border border-[var(--color-border)] rounded-lg p-3">
-        <p className="text-[10px] uppercase tracking-widest text-[var(--color-muted)] font-semibold mb-3">
-          Solved by Difficulty
+      <Section
+        index={0}
+        title={streaks.current > 0 ? `${streaks.current}-day streak` : 'No streak running'}
+        note={`Longest ${streaks.longest} day${streaks.longest === 1 ? '' : 's'}`}
+      >
+        <Calendar days={stats.calendar} />
+        <p className="text-xs text-theme-muted m-0">
+          A day counts when you submit anything, accepted or not.
+          {streaks.current > 0 && !streaks.practisedToday && ' Submit today to keep it going.'}
         </p>
-        <div className="flex gap-2 justify-around text-center">
-          {diffRows.map(({ label, value, color }) => (
-            <div key={label} className="flex flex-col items-center gap-1">
-              <span className="text-2xl font-bold" style={{ color }}>{value}</span>
-              <span
-                className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
-                style={{ color, backgroundColor: color + '20' }}
-              >
-                {label}
+      </Section>
+
+      <Section index={1} title={`Last ${TREND_DAYS} days`} note={`compared with the ${TREND_DAYS} before`}>
+        <dl className="grid grid-cols-3 gap-3 m-0">
+          <TrendFigure label="Newly solved" value={trend.current.newlySolved}>
+            <Delta now={trend.current.newlySolved} before={trend.previous.newlySolved} />
+          </TrendFigure>
+          <TrendFigure label="Submissions" value={trend.current.submissions}>
+            <Delta now={trend.current.submissions} before={trend.previous.submissions} />
+          </TrendFigure>
+          <TrendFigure label="Accepted" value={pct(trend.current)} suffix="%">
+            {trend.current.acceptanceRate === null || trend.previous.acceptanceRate === null ? (
+              <span className="text-theme-muted">nothing to compare</span>
+            ) : (
+              <Delta now={pct(trend.current)} before={pct(trend.previous)} unit=" pts" />
+            )}
+          </TrendFigure>
+        </dl>
+      </Section>
+
+      <Section index={2} title="Solved" note={<><Count value={solved} /> problems</>}>
+        <StackBar
+          parts={[
+            { label: 'Easy', value: stats.easySolved, color: 'var(--color-easy)' },
+            { label: 'Medium', value: stats.mediumSolved, color: 'var(--color-medium)' },
+            { label: 'Hard', value: stats.hardSolved, color: 'var(--color-hard)' },
+          ]}
+        />
+        <SolvedLine points={stats.solvedByMonth} />
+      </Section>
+
+      <Section index={3} title="Study plan">
+        <ModuleSelector currentSlug={prefs.selectedModuleSlug} onSelect={handleModuleChange} />
+        {stats.activePlan && stats.planProgress ? (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex justify-between text-sm">
+              <span className="font-bold truncate">{stats.activePlan.name}</span>
+              <span className="shrink-0 ml-2">
+                <span className="font-extrabold"><Count value={stats.planProgress.solved} /></span>
+                <span className="text-theme-muted"> of {stats.planProgress.total}</span>
               </span>
             </div>
-          ))}
-        </div>
-      </div>
+            <ProgressBar value={planPct} />
+          </div>
+        ) : (
+          <p className="text-xs text-theme-muted m-0">Pick a plan to see how far through it you are.</p>
+        )}
+      </Section>
 
-      <button
-        onClick={handleRefresh}
-        disabled={prefs.backfillInProgress}
-        className="w-full py-2 rounded-lg bg-theme-surface border border-[var(--color-border)] text-xs text-[var(--color-muted)] hover:text-theme-text hover:border-[var(--color-border)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed font-medium"
+      <Section
+        index={4}
+        title="How submissions end"
+        note={<><Count value={stats.totalSubmissions} /> total</>}
       >
-        {prefs.backfillInProgress ? 'Syncing…' : 'Refresh Data'}
-      </button>
+        <BarList
+          entries={stats.verdicts}
+          labelOf={(k) => VERDICT_SHORT[k] ?? k}
+          colorOf={(k) => (k === 'Accepted' ? 'var(--color-good)' : tint('var(--color-bad)', 75))}
+        />
+      </Section>
+
+      {attempts.solvedProblems > 0 && (
+        <Section index={5} title="Before the first Accepted">
+          <AttemptColumns attempts={attempts} />
+          <p className="text-xs text-theme-muted m-0">
+            {Math.round(attempts.firstTryRate * 100)}% of solved problems went through on the first
+            submission. Counts submissions only; Run clicks aren't recorded.
+          </p>
+        </Section>
+      )}
+
+      <Section index={6} title="When you practise" note={peak ? `Most active around ${peak}` : undefined}>
+        <HourColumns times={times} />
+        <Columns
+          values={times.byWeekday}
+          labels={['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']}
+          height="3rem"
+          showValues={false}
+          ariaLabel="Submissions by day of the week."
+        />
+      </Section>
+
+      <Section index={7} title="Languages">
+        <BarList entries={stats.languages.slice(0, 5)} />
+      </Section>
+
+      <div className="flex items-center justify-between gap-3 pt-1">
+        <span className="text-xs text-theme-muted">{formatSynced(prefs.lastBackfill)}</span>
+        <button className="btn" onClick={() => void handleRefresh()} disabled={prefs.backfillInProgress}>
+          {prefs.backfillInProgress ? 'Syncing…' : 'Sync now'}
+        </button>
+      </div>
     </div>
   );
 }

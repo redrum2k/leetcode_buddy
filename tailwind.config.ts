@@ -1,19 +1,10 @@
 import type { Config } from 'tailwindcss';
 
 export default {
-  content: ['./src/**/*.{ts,tsx}'],
+  content: ['./src/**/*.{ts,tsx}', './dev/**/*.{ts,tsx,html}'],
   theme: {
     extend: {
       colors: {
-        lc: {
-          orange: '#ffa116',
-          dark: '#1a1a1a',
-          surface: '#282828',
-          elevated: '#303030',
-          easy: '#00b8a3',
-          medium: '#ffc01e',
-          hard: '#ef4743',
-        },
         theme: {
           base:          'var(--color-base)',
           surface:       'var(--color-surface)',
@@ -21,13 +12,22 @@ export default {
           text:          'var(--color-text)',
           muted:         'var(--color-muted)',
           border:        'var(--color-border)',
+          // The lantern colour. A fill only: use accent-ink for text and outlines.
           accent:        'var(--color-accent)',
+          'accent-ink':  'var(--color-accent-ink)',
           'accent-tint': 'var(--color-accent-tint)',
           'on-accent':   'var(--color-on-accent)',
+          good:          'var(--color-good)',
+          bad:           'var(--color-bad)',
+          warn:          'var(--color-warn)',
         },
       },
       fontFamily: {
-        sans: ['Nunito', 'system-ui', 'sans-serif'],
+        sans: ['"Nunito Variable"', 'Nunito', 'system-ui', 'sans-serif'],
+      },
+      fontSize: {
+        // rem-based so the font size setting scales everything
+        '2xs': ['0.6875rem', { lineHeight: '1rem' }],
       },
     },
   },

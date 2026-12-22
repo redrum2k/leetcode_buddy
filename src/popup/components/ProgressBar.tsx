@@ -4,19 +4,19 @@ interface ProgressBarProps {
   label?: string;
 }
 
-export function ProgressBar({ value, color = '#ffa116', label }: ProgressBarProps) {
+export function ProgressBar({ value, color = 'var(--color-lit)', label }: ProgressBarProps) {
   const pct = Math.min(100, Math.max(0, value));
   return (
-    <div className="w-full">
+    <div className="w-full" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
       {label && (
-        <div className="flex justify-between text-xs text-[var(--color-muted)] mb-1.5">
+        <div className="flex justify-between text-xs text-theme-muted mb-1.5">
           <span>{label}</span>
-          <span className="font-semibold" style={{ color }}>{pct}%</span>
+          <span className="font-bold text-theme-text">{pct}%</span>
         </div>
       )}
-      <div className="h-1.5 rounded-full bg-[var(--color-border)] overflow-hidden">
+      <div className="h-2 rounded-full bg-theme-elevated overflow-hidden">
         <div
-          className="h-full rounded-full transition-all duration-500"
+          className="h-full rounded-full transition-[width] duration-700 ease-out"
           style={{ width: `${pct}%`, backgroundColor: color }}
         />
       </div>

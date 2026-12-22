@@ -5,29 +5,38 @@ export function BackfillProgress() {
   const [progress, setProgress] = useState<BgBackfillProgressMsg | null>(null);
 
   useEffect(() => {
+    let hide: ReturnType<typeof setTimeout> | undefined;
     const remove = addMessageListener('BG_BACKFILL_PROGRESS', (msg) => {
       setProgress(msg);
-      if (msg.phase === 'done' || msg.phase === 'error') {
-        setTimeout(() => setProgress(null), 2500);
-      }
+      clearTimeout(hide);
+      if (msg.phase === 'done') hide = setTimeout(() => setProgress(null), 1200);
     });
-    return remove;
+    return () => {
+      remove();
+      clearTimeout(hide);
+    };
   }, []);
 
   if (!progress || progress.phase === 'done') return null;
 
   if (progress.phase === 'error') {
     return (
-      <div className="mx-4 mt-3 px-3 py-2.5 rounded-lg bg-[#ef4743]/10 border border-[#ef4743]/30 text-xs text-[#ef4743]">
-        Sync failed: {progress.error ?? 'Unknown error'}
+      <div className="tint-bad rounded-xl px-3 py-2.5 text-sm rise flex items-start justify-between gap-3" role="alert">
+        <span>
+          <strong className="font-extrabold">Sync stopped.</strong>{' '}
+          {progress.error ?? 'Something went wrong.'} Check you're signed in to LeetCode, then sync again.
+        </span>
+        <button className="shrink-0 underline font-bold" onClick={() => setProgress(null)}>
+          Dismiss
+        </button>
       </div>
     );
   }
 
   const label =
     progress.phase === 'submissions'
-      ? `Fetching submissions… (${progress.fetched} so far)`
-      : `Fetching problem data… (${progress.fetched}/${progress.total ?? '?'})`;
+      ? `Reading submissions: ${progress.fetched} so far`
+      : `Reading problem details: ${progress.fetched} of ${progress.total ?? '?'}`;
 
   const pct =
     progress.total != null && progress.total > 0
@@ -35,19 +44,18 @@ export function BackfillProgress() {
       : null;
 
   return (
-    <div className="mx-4 mt-3 px-3 py-2.5 rounded-lg bg-theme-accent-tint border border-[var(--color-accent-tint)]">
-      <div className="flex items-center gap-2 mb-2">
-        <span className="w-1.5 h-1.5 rounded-full bg-theme-accent animate-pulse shrink-0" />
-        <p className="text-xs text-theme-accent font-medium">{label}</p>
-      </div>
-      {pct != null && (
-        <div className="h-1 rounded-full bg-[var(--color-border)] overflow-hidden">
+    <div className="card px-3 py-2.5 rise" role="status">
+      <p className="text-sm font-bold m-0 mb-2">{label}</p>
+      <div className="h-1.5 rounded-full bg-theme-elevated overflow-hidden">
+        {pct != null ? (
           <div
-            className="h-full rounded-full bg-theme-accent transition-all duration-300"
-            style={{ width: `${pct}%` }}
+            className="h-full rounded-full transition-[width] duration-300"
+            style={{ width: `${pct}%`, background: 'var(--color-lit)' }}
           />
-        </div>
-      )}
+        ) : (
+          <div className="h-full shimmer" />
+        )}
+      </div>
     </div>
   );
 }

@@ -32,42 +32,43 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
   return (
     <div className="p-4 flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-bold text-theme-text">Settings</h2>
+        <h2 className="text-base font-extrabold">Settings</h2>
         <button
           onClick={onClose}
-          className="text-[var(--color-muted)] hover:text-theme-text transition-colors w-7 h-7 flex items-center justify-center rounded-md hover:bg-[var(--color-border)] text-lg"
+          className="btn px-2.5 py-1 text-xs"
         >
-          ✕
+          Done
         </button>
       </div>
 
       {/* API Key */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] font-semibold text-[var(--color-muted)] uppercase tracking-wider">
-          Anthropic API Key
+        <label htmlFor="api-key" className="text-xs font-bold text-theme-muted">
+          Anthropic API key
         </label>
         <input
+          id="api-key"
           type="password"
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}
           placeholder="sk-ant-api03-…"
-          className="bg-theme-surface border border-[var(--color-border)] rounded-lg px-3 py-2.5 text-sm text-theme-text placeholder-[var(--color-muted)] focus:outline-none focus:border-theme-accent transition-colors"
+          className="field px-3 py-2.5 text-sm"
         />
-        <p className="text-[10px] text-[var(--color-muted)] leading-relaxed">
-          Stored locally in your browser. Get a key at{' '}
-          <span className="text-theme-accent">console.anthropic.com</span>.
+        <p className="text-2xs text-theme-muted leading-relaxed">
+          Stored only in this browser and sent only to Anthropic. Create one at console.anthropic.com.
         </p>
       </div>
 
       {/* Model */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] font-semibold text-[var(--color-muted)] uppercase tracking-wider">
+        <label htmlFor="model" className="text-xs font-bold text-theme-muted">
           Model
         </label>
         <select
+          id="model"
           value={model}
           onChange={(e) => setModel(e.target.value)}
-          className="bg-theme-surface border border-[var(--color-border)] rounded-lg px-3 py-2.5 text-sm text-theme-text focus:outline-none focus:border-theme-accent transition-colors"
+          className="field px-3 py-2.5 text-sm"
         >
           {MODELS.map((m) => (
             <option key={m.id} value={m.id}>
@@ -78,25 +79,26 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
       </div>
 
       {/* Appearance */}
-      <div className="flex flex-col gap-3 border-t border-[var(--color-border)] pt-4">
-        <p className="text-[11px] font-bold text-[var(--color-muted)] uppercase tracking-wider">
+      <div className="flex flex-col gap-3 border-t border-theme-border pt-4">
+        <p className="text-2xs font-bold text-theme-muted">
           Appearance
         </p>
 
         {/* Theme */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-[11px] font-semibold text-[var(--color-muted)] uppercase tracking-wider">
+          <p className="text-xs font-bold text-theme-muted m-0">
             Theme
-          </label>
+          </p>
           <div className="flex gap-1.5">
             {(['auto', 'light', 'dark'] as ThemePreference[]).map((t) => (
               <button
                 key={t}
+                aria-pressed={prefs.theme === t}
                 onClick={() => void updatePref({ theme: t })}
-                className={`flex-1 py-1.5 rounded-md text-[11px] font-semibold capitalize transition-colors ${
+                className={`flex-1 py-1.5 rounded-lg text-xs font-bold capitalize transition-colors ${
                   prefs.theme === t
-                    ? 'bg-theme-accent-tint text-theme-accent border border-[var(--color-accent-tint)]'
-                    : 'bg-theme-surface text-[var(--color-muted)] border border-[var(--color-border)] hover:text-theme-text'
+                    ? 'bg-theme-accent-tint text-theme-accent-ink border border-[var(--color-accent-tint)]'
+                    : 'bg-theme-surface text-theme-muted border border-theme-border hover:text-theme-text'
                 }`}
               >
                 {t === 'auto' ? 'Auto' : t === 'light' ? 'Light' : 'Dark'}
@@ -105,44 +107,46 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
           </div>
         </div>
 
-        {/* High Contrast */}
+        {/* High contrast */}
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-theme-text">High Contrast</p>
-            <p className="text-[10px] text-[var(--color-muted)]">Pure black/white with amber accent</p>
+            <p className="text-xs font-semibold text-theme-text">High contrast</p>
+            <p className="text-2xs text-theme-muted">Black and white with stronger outlines</p>
           </div>
           <button
             onClick={() => void updatePref({ highContrast: !prefs.highContrast })}
             className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${
               prefs.highContrast
                 ? 'bg-theme-accent'
-                : 'bg-theme-surface border border-[var(--color-border)]'
+                : 'bg-theme-surface border border-theme-border'
             }`}
             role="switch"
+            aria-label="High contrast"
             aria-checked={prefs.highContrast}
           >
             <span
-              className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${
+              className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full shadow-sm ${prefs.highContrast ? 'bg-theme-on-accent' : 'bg-theme-text'} transition-transform ${
                 prefs.highContrast ? 'translate-x-[18px]' : 'translate-x-0'
               }`}
             />
           </button>
         </div>
 
-        {/* Font Size */}
+        {/* Font size */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-[11px] font-semibold text-[var(--color-muted)] uppercase tracking-wider">
-            Font Size
-          </label>
+          <p className="text-xs font-bold text-theme-muted m-0">
+            Font size
+          </p>
           <div className="flex gap-1.5">
             {(['small', 'medium', 'large'] as FontSize[]).map((s) => (
               <button
                 key={s}
+                aria-pressed={prefs.fontSize === s}
                 onClick={() => void updatePref({ fontSize: s })}
-                className={`flex-1 py-1.5 rounded-md text-[11px] font-semibold capitalize transition-colors ${
+                className={`flex-1 py-1.5 rounded-lg text-xs font-bold capitalize transition-colors ${
                   prefs.fontSize === s
-                    ? 'bg-theme-accent-tint text-theme-accent border border-[var(--color-accent-tint)]'
-                    : 'bg-theme-surface text-[var(--color-muted)] border border-[var(--color-border)] hover:text-theme-text'
+                    ? 'bg-theme-accent-tint text-theme-accent-ink border border-[var(--color-accent-tint)]'
+                    : 'bg-theme-surface text-theme-muted border border-theme-border hover:text-theme-text'
                 }`}
               >
                 {s.charAt(0).toUpperCase() + s.slice(1)}
@@ -153,26 +157,22 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
       </div>
 
       {/* System prompt info */}
-      <div className="bg-theme-surface border border-[var(--color-border)] rounded-lg p-3">
-        <p className="text-[11px] font-semibold text-[var(--color-muted)] mb-1">Customise the system prompt</p>
-        <p className="text-[10px] text-[var(--color-muted)] leading-relaxed">
+      <div className="bg-theme-surface border border-theme-border rounded-lg p-3">
+        <p className="text-xs font-bold text-theme-muted mb-1">Customise the tutor</p>
+        <p className="text-2xs text-theme-muted leading-relaxed">
           Edit{' '}
-          <code className="text-theme-accent bg-[var(--color-border)] px-1 py-0.5 rounded text-[10px]">
+          <code className="text-theme-accent-ink bg-[var(--color-border)] px-1 py-0.5 rounded text-2xs">
             src/lib/ai/systemPrompt.ts
           </code>{' '}
-          in the extension source to change how Buddy responds. Rebuild after editing.
+          in the extension source to change how Blink tutors. Rebuild after editing.
         </p>
       </div>
 
       <button
         onClick={() => void handleSave()}
-        className={`w-full py-2.5 rounded-lg text-sm font-bold transition-all ${
-          saved
-            ? 'bg-[#00b8a3] text-white'
-            : 'bg-theme-accent text-theme-on-accent hover:bg-theme-accent'
-        }`}
+        className="btn btn-primary w-full py-2.5"
       >
-        {saved ? '✓ Saved' : 'Save Settings'}
+        {saved ? 'Saved' : 'Save key and model'}
       </button>
     </div>
   );

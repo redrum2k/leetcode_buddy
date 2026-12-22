@@ -7,6 +7,14 @@ interface ChatBarProps {
   onOpenChat: (sessionId: string) => void;
 }
 
+export function SendIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 19V5M5 12l7-7 7 7" />
+    </svg>
+  );
+}
+
 export function ChatBar({ onOpenChat }: ChatBarProps) {
   const [message, setMessage] = useState('');
   const [context, setContext] = useState<ProblemContext | null>(null);
@@ -37,16 +45,17 @@ export function ChatBar({ onOpenChat }: ChatBarProps) {
     }
   }, [message, sending, onOpenChat]);
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') void handleSend();
-  };
-
   return (
-    <div className="border-t border-[var(--color-border)] px-3 py-2.5 bg-theme-base shrink-0">
+    <form
+      className="border-t border-theme-border px-3 py-2.5 bg-theme-base shrink-0"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void handleSend();
+      }}
+    >
       {context && (
-        <p className="text-[10px] text-[var(--color-muted)] mb-1.5 truncate">
-          <span className="text-theme-accent">●</span>{' '}
-          {context.title}
+        <p className="text-xs text-theme-muted mb-1.5 truncate m-0">
+          On the page: <span className="font-bold text-theme-text">{context.title}</span>
         </p>
       )}
       <div className="flex gap-2">
@@ -54,19 +63,20 @@ export function ChatBar({ onOpenChat }: ChatBarProps) {
           type="text"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={context ? `Ask about "${context.title}"…` : 'Ask Buddy…'}
+          aria-label="Ask Blink"
+          placeholder={context ? 'Ask Blink about this problem' : 'Ask Blink anything'}
           disabled={sending}
-          className="flex-1 bg-theme-surface border border-[var(--color-border)] rounded-lg px-3 py-2 text-xs text-theme-text placeholder-[var(--color-muted)] focus:outline-none focus:border-theme-accent disabled:opacity-60 transition-colors"
+          className="field flex-1 min-w-0 px-3 py-2 text-sm disabled:opacity-60"
         />
         <button
-          onClick={() => void handleSend()}
+          type="submit"
+          aria-label="Send"
           disabled={!message.trim() || sending}
-          className="px-3 py-2 rounded-lg bg-theme-accent text-theme-on-accent text-xs font-bold disabled:opacity-35 disabled:cursor-not-allowed hover:bg-theme-accent transition-colors shrink-0"
+          className="btn btn-primary w-10 px-0 shrink-0"
         >
-          →
+          <SendIcon />
         </button>
       </div>
-    </div>
+    </form>
   );
 }

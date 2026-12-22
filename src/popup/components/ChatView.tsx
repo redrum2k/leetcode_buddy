@@ -1,9 +1,14 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Message } from '@/chat/components/Message';
+import { Message } from './Message';
+import { SendIcon } from './ChatBar';
+import { Blink, prefersReducedMotion } from '../ui';
+import { OFFER_CODE_MARKER } from '@/lib/ai/systemPrompt';
+import { MAX_HINT_LEVEL, hintRequestText } from '@/lib/ai/learnerContext';
+import type { Mood } from '@/companion/mood';
 import type { ChatSession, ChatMessage } from '@/types';
 
 interface PortInInit { type: 'INIT'; sessionId: string }
-interface PortInSend { type: 'SEND'; sessionId: string; content: string }
+interface PortInSend { type: 'SEND'; sessionId: string; content: string; hintLevel?: number }
 interface PortInSendCopilot { type: 'SEND_COPILOT'; sessionId: string; content: string }
 interface PortInNewConversation { type: 'NEW_CONVERSATION'; currentSessionId: string }
 type PortIn = PortInInit | PortInSend | PortInSendCopilot | PortInNewConversation;
@@ -18,18 +23,18 @@ type PortOut =
   | PortOutSession | PortOutChunk | PortOutDone | PortOutError
   | PortOutCodeWritten | PortOutCodeWriteFailed;
 
-const CODE_REQUEST_RE =
-  /\b(write|just code|implement|give me|show me the (?:code|solution)|can you (?:write|code|implement)|just (?:write|do it)|entire solution|full solution|solve it for me)\b/i;
-
-type ChatMode = 'socratic' | 'offer' | 'copilot';
 type CodeWriteStatus = 'idle' | 'writing' | 'done' | 'failed';
+
+const STARTERS = ['Where should I start?', "What's wrong with my code?", 'Is there a faster approach?'];
+const HINT_NAMES = ['', 'a nudge', 'the approach', 'pseudocode'];
 
 interface ChatViewProps {
   sessionId: string;
   onClose: () => void;
+  mood: Mood;
 }
 
-export function ChatView({ sessionId, onClose }: ChatViewProps) {
+export function ChatView({ sessionId, onClose, mood }: ChatViewProps) {
   const [session, setSession] = useState<ChatSession | null>(null);
   const [streamingContent, setStreamingContent] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
@@ -37,21 +42,22 @@ export function ChatView({ sessionId, onClose }: ChatViewProps) {
   const [input, setInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [currentSessionId, setCurrentSessionId] = useState(sessionId);
-  const [mode, setMode] = useState<ChatMode>('socratic');
-  const [pendingMessage, setPendingMessage] = useState('');
+  // "Write it for me" applies to one message, then switches itself off again.
+  const [writeMode, setWriteMode] = useState(false);
+  const [lastWasCopilot, setLastWasCopilot] = useState(false);
+  const [offerDismissedAt, setOfferDismissedAt] = useState(-1);
   const [codeWriteStatus, setCodeWriteStatus] = useState<CodeWriteStatus>('idle');
   const [codeWriteError, setCodeWriteError] = useState('');
 
   const portRef = useRef<chrome.runtime.Port | null>(null);
   const fullContentRef = useRef('');
-  const charQueueRef = useRef<string[]>([]);
+  const queueRef = useRef('');
   const displayRef = useRef('');
   const typeIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const apiDoneRef = useRef(false);
-  const modeRef = useRef<ChatMode>('socratic');
+  const copilotRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => { modeRef.current = mode; }, [mode]);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const sendPort = useCallback((msg: PortIn) => {
     portRef.current?.postMessage(msg);
@@ -61,82 +67,84 @@ export function ChatView({ sessionId, onClose }: ChatViewProps) {
     const port = chrome.runtime.connect({ name: 'ai-chat' });
     portRef.current = port;
 
+    const resetStream = () => {
+      fullContentRef.current = '';
+      displayRef.current = '';
+      queueRef.current = '';
+      apiDoneRef.current = false;
+    };
+
+    const finish = () => {
+      if (typeIntervalRef.current !== null) {
+        clearInterval(typeIntervalRef.current);
+        typeIntervalRef.current = null;
+      }
+      const content = fullContentRef.current;
+      if (content) {
+        const assistantMsg: ChatMessage = { role: 'assistant', content, timestamp: Date.now() };
+        setSession((prev) => (prev ? { ...prev, messages: [...prev.messages, assistantMsg] } : null));
+      }
+      resetStream();
+      setStreamingContent('');
+      setIsStreaming(false);
+      setIsWaitingForFirst(false);
+      if (copilotRef.current && content) setCodeWriteStatus((s) => (s === 'idle' ? 'writing' : s));
+    };
+
     port.onMessage.addListener((msg: PortOut) => {
       if (msg.type === 'SESSION') {
         setSession(msg.session);
         setCurrentSessionId(msg.session.id);
         const msgs = msg.session.messages;
         if (msgs.length > 0 && msgs[msgs.length - 1].role === 'user') {
+          resetStream();
           setIsWaitingForFirst(true);
           setIsStreaming(true);
           setStreamingContent('');
-          fullContentRef.current = '';
-          displayRef.current = '';
-          charQueueRef.current = [];
         }
       }
       if (msg.type === 'AI_CHUNK') {
         setIsWaitingForFirst(false);
         fullContentRef.current += msg.chunk;
-        charQueueRef.current.push(...msg.chunk.split(''));
+        if (prefersReducedMotion()) {
+          // No typewriter: show text as it arrives.
+          displayRef.current = fullContentRef.current;
+          setStreamingContent(displayRef.current);
+          return;
+        }
+        queueRef.current += msg.chunk;
         if (typeIntervalRef.current === null) {
           typeIntervalRef.current = setInterval(() => {
-            const char = charQueueRef.current.shift();
-            if (char === undefined) {
-              if (apiDoneRef.current) {
-                clearInterval(typeIntervalRef.current!);
-                typeIntervalRef.current = null;
-                const content = fullContentRef.current;
-                const assistantMsg: ChatMessage = { role: 'assistant', content, timestamp: Date.now() };
-                setSession((prev) =>
-                  prev ? { ...prev, messages: [...prev.messages, assistantMsg] } : null,
-                );
-                fullContentRef.current = '';
-                displayRef.current = '';
-                charQueueRef.current = [];
-                apiDoneRef.current = false;
-                setStreamingContent('');
-                setIsStreaming(false);
-                setIsWaitingForFirst(false);
-                if (modeRef.current === 'copilot') setCodeWriteStatus('writing');
-              }
+            if (queueRef.current === '') {
+              if (apiDoneRef.current) finish();
               return;
             }
-            displayRef.current += char;
+            // Catch up faster when the reply is far ahead of what is shown.
+            const take = Math.max(1, Math.ceil(queueRef.current.length / 24));
+            displayRef.current += queueRef.current.slice(0, take);
+            queueRef.current = queueRef.current.slice(take);
             setStreamingContent(displayRef.current);
-          }, 18);
+          }, 16);
         }
       }
       if (msg.type === 'AI_DONE') {
         apiDoneRef.current = true;
-        if (typeIntervalRef.current === null) {
-          const content = fullContentRef.current;
-          const assistantMsg: ChatMessage = { role: 'assistant', content, timestamp: Date.now() };
-          setSession((prev) =>
-            prev ? { ...prev, messages: [...prev.messages, assistantMsg] } : null,
-          );
-          fullContentRef.current = '';
-          displayRef.current = '';
-          charQueueRef.current = [];
-          apiDoneRef.current = false;
+        if (typeIntervalRef.current === null) finish();
+      }
+      if (msg.type === 'AI_ERROR') {
+        // An error can follow a partial reply that was kept; show both.
+        if (!apiDoneRef.current) {
+          if (typeIntervalRef.current !== null) {
+            clearInterval(typeIntervalRef.current);
+            typeIntervalRef.current = null;
+          }
+          resetStream();
           setStreamingContent('');
           setIsStreaming(false);
           setIsWaitingForFirst(false);
-          if (modeRef.current === 'copilot') setCodeWriteStatus('writing');
         }
-      }
-      if (msg.type === 'AI_ERROR') {
-        if (typeIntervalRef.current !== null) {
-          clearInterval(typeIntervalRef.current);
-          typeIntervalRef.current = null;
-        }
-        charQueueRef.current = [];
-        displayRef.current = '';
-        fullContentRef.current = '';
         setError(msg.error);
-        setIsStreaming(false);
-        setIsWaitingForFirst(false);
-        setStreamingContent('');
+        setCodeWriteStatus('idle');
       }
       if (msg.type === 'CODE_WRITTEN') setCodeWriteStatus('done');
       if (msg.type === 'CODE_WRITE_FAILED') {
@@ -147,6 +155,7 @@ export function ChatView({ sessionId, onClose }: ChatViewProps) {
 
     port.onDisconnect.addListener(() => { portRef.current = null; });
     port.postMessage({ type: 'INIT', sessionId } as PortIn);
+    inputRef.current?.focus();
     return () => {
       port.disconnect();
       if (typeIntervalRef.current !== null) clearInterval(typeIntervalRef.current);
@@ -154,199 +163,152 @@ export function ChatView({ sessionId, onClose }: ChatViewProps) {
   }, [sessionId]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [session?.messages.length, streamingContent, mode]);
+    bottomRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'end' });
+  }, [session?.messages.length, streamingContent, codeWriteStatus, error]);
+
+  const allMessages = session?.messages ?? [];
+  const problemTitle = session?.problemContext?.title;
+  const hintLevel = session?.hintLevel ?? 0;
+
+  const beginTurn = useCallback((content: string) => {
+    setError(null);
+    setIsWaitingForFirst(true);
+    setIsStreaming(true);
+    setStreamingContent('');
+    setCodeWriteStatus('idle');
+    const userMsg: ChatMessage = { role: 'user', content, timestamp: Date.now() };
+    setSession((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : null));
+  }, []);
+
+  const send = useCallback(
+    (content: string, opts: { copilot?: boolean; hintLevel?: number } = {}) => {
+      if (!content || isStreaming || !portRef.current) return;
+      beginTurn(content);
+      copilotRef.current = Boolean(opts.copilot);
+      setLastWasCopilot(Boolean(opts.copilot));
+      if (opts.copilot) {
+        sendPort({ type: 'SEND_COPILOT', sessionId: currentSessionId, content });
+      } else {
+        if (opts.hintLevel !== undefined) {
+          setSession((prev) => (prev ? { ...prev, hintLevel: opts.hintLevel } : null));
+        }
+        sendPort({ type: 'SEND', sessionId: currentSessionId, content, hintLevel: opts.hintLevel });
+      }
+    },
+    [isStreaming, beginTurn, sendPort, currentSessionId],
+  );
 
   const handleSend = useCallback(() => {
     const content = input.trim();
-    if (!content || isStreaming || !portRef.current) return;
-
-    if (mode === 'socratic' && CODE_REQUEST_RE.test(content)) {
-      setPendingMessage(content);
-      setMode('offer');
-      setInput('');
-      return;
-    }
-
+    if (!content) return;
     setInput('');
-    setError(null);
-    setIsWaitingForFirst(true);
-    setIsStreaming(true);
-    setStreamingContent('');
-    fullContentRef.current = '';
-    displayRef.current = '';
-    charQueueRef.current = [];
-    apiDoneRef.current = false;
+    send(content, { copilot: writeMode });
+    setWriteMode(false);
+  }, [input, writeMode, send]);
 
-    const userMsg: ChatMessage = { role: 'user', content, timestamp: Date.now() };
-    setSession((prev) =>
-      prev ? { ...prev, messages: [...prev.messages, userMsg] } : null,
-    );
-
-    if (mode === 'copilot') {
-      setCodeWriteStatus('idle');
-      sendPort({ type: 'SEND_COPILOT', sessionId: currentSessionId, content });
-    } else {
-      sendPort({ type: 'SEND', sessionId: currentSessionId, content });
-    }
-  }, [input, isStreaming, mode, currentSessionId, sendPort]);
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
-  };
-
-  const handleAcceptCopilot = useCallback(() => {
-    setMode('copilot');
-    setPendingMessage('');
-  }, []);
-
-  const handleRejectCopilot = useCallback(() => {
-    const content = pendingMessage;
-    setPendingMessage('');
-    setMode('socratic');
-    if (!content || !portRef.current) return;
-    setError(null);
-    setIsWaitingForFirst(true);
-    setIsStreaming(true);
-    setStreamingContent('');
-    fullContentRef.current = '';
-    displayRef.current = '';
-    charQueueRef.current = [];
-    apiDoneRef.current = false;
-    const userMsg: ChatMessage = { role: 'user', content, timestamp: Date.now() };
-    setSession((prev) =>
-      prev ? { ...prev, messages: [...prev.messages, userMsg] } : null,
-    );
-    sendPort({ type: 'SEND', sessionId: currentSessionId, content });
-  }, [pendingMessage, currentSessionId, sendPort]);
+  const handleHint = useCallback(() => {
+    const next = Math.min(MAX_HINT_LEVEL, hintLevel + 1);
+    send(hintRequestText(next), { hintLevel: next });
+  }, [hintLevel, send]);
 
   const handleNewConversation = useCallback(() => {
     if (!portRef.current) return;
     setError(null);
-    setMode('socratic');
-    setPendingMessage('');
+    setWriteMode(false);
+    setOfferDismissedAt(-1);
     setCodeWriteStatus('idle');
     sendPort({ type: 'NEW_CONVERSATION', currentSessionId });
   }, [currentSessionId, sendPort]);
 
-  const allMessages = session?.messages ?? [];
-  const problemTitle = session?.problemContext?.title;
+  // Blink itself decides when the student is asking for code, and says so with a marker.
+  const last = allMessages[allMessages.length - 1];
+  const showOffer =
+    !isStreaming &&
+    last?.role === 'assistant' &&
+    last.content.includes(OFFER_CODE_MARKER) &&
+    offerDismissedAt !== allMessages.length;
+
+  const isEmpty = allMessages.length === 0 && !isStreaming && !error;
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 bg-theme-base">
-      {/* Chat header */}
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--color-border)] shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-full bg-theme-accent flex items-center justify-center text-[10px] font-bold text-theme-on-accent shrink-0">
-            LB
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <p className="text-xs font-bold text-theme-accent">Buddy Chat</p>
-              {mode === 'copilot' && (
-                <span className="text-[9px] font-bold text-[#00b8a3] bg-[#00b8a3]/10 border border-[#00b8a3]/30 px-1.5 py-0.5 rounded-full">
-                  Copilot
-                </span>
-              )}
-            </div>
-            {problemTitle && (
-              <p className="text-[10px] text-[var(--color-muted)] truncate max-w-[180px]">{problemTitle}</p>
-            )}
-          </div>
-        </div>
-        <div className="flex items-center gap-0.5 shrink-0">
-          {mode === 'copilot' && (
-            <button
-              onClick={() => setMode('socratic')}
-              className="text-[10px] text-[var(--color-muted)] hover:text-theme-text transition-colors px-2 py-1 rounded hover:bg-[var(--color-border)]"
-            >
-              ← Socratic
-            </button>
-          )}
-          <button
-            onClick={handleNewConversation}
-            className="text-[10px] text-[var(--color-muted)] hover:text-theme-text transition-colors px-2 py-1 rounded hover:bg-[var(--color-border)]"
-          >
+    <div className="flex flex-col flex-1 min-h-0 bg-theme-base sheet-enter">
+      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-theme-border shrink-0">
+        <p className="text-sm font-extrabold truncate m-0 min-w-0">
+          {problemTitle ?? 'Chat with Blink'}
+        </p>
+        <div className="flex items-center gap-1 shrink-0">
+          <button onClick={handleNewConversation} disabled={isStreaming} className="btn px-2.5 py-1 text-xs">
             New chat
           </button>
-          <button
-            onClick={onClose}
-            className="w-6 h-6 flex items-center justify-center text-[var(--color-muted)] hover:text-theme-text hover:bg-[var(--color-border)] rounded transition-colors text-sm"
-          >
-            ✕
+          <button onClick={onClose} aria-label="Close chat" title="Close chat" className="btn px-2 py-1 text-xs">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
         </div>
       </div>
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-3">
-        {allMessages.length === 0 && !isStreaming && !error && mode !== 'offer' && (
-          <div className="flex flex-col items-center justify-center h-full gap-2 text-center">
-            <p className="text-[var(--color-muted)] text-sm">
-              {problemTitle ? `Ask me about "${problemTitle}"` : 'Ask me anything'}
+      <div className="flex-1 overflow-y-auto px-3 py-3" aria-live="polite" aria-busy={isStreaming}>
+        {isEmpty && (
+          <div className="flex flex-col items-center justify-center h-full gap-3 text-center rise">
+            <Blink mood={mood === 'doze' ? 'idle' : mood} size={96} />
+            <p className="text-sm text-theme-muted max-w-[30ch] m-0">
+              {problemTitle
+                ? `I can see ${problemTitle} and your code. I'll ask questions rather than hand you the answer.`
+                : 'Open a LeetCode problem and I can see it and your code.'}
             </p>
+            <div className="flex flex-col gap-1.5 w-full max-w-[17rem]">
+              {STARTERS.map((s) => (
+                <button key={s} className="btn justify-start font-semibold" onClick={() => send(s)}>
+                  {s}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
         {allMessages.map((msg, i) => (
-          <Message key={i} msg={msg} />
+          <Message key={`${currentSessionId}-${i}`} msg={msg} />
         ))}
-
-        {/* Copilot offer */}
-        {mode === 'offer' && (
-          <div className="flex items-end gap-2 mb-3">
-            <div className="w-7 h-7 rounded-full bg-theme-accent flex items-center justify-center text-[10px] font-bold text-theme-on-accent shrink-0 mb-0.5">
-              LB
-            </div>
-            <div className="max-w-[85%] rounded-[20px] rounded-bl-[4px] px-3 py-3 bg-theme-surface border border-[var(--color-border)] text-theme-text text-sm">
-              <p className="mb-3 text-sm leading-snug">
-                Looks like you want code written. Switch to{' '}
-                <span className="text-[#00b8a3] font-bold">Copilot mode</span>?{' '}
-                I'll write directly to your editor.
-              </p>
-              <div className="flex gap-2">
-                <button
-                  onClick={handleAcceptCopilot}
-                  className="flex-1 py-1.5 rounded-lg bg-[#00b8a3]/15 border border-[#00b8a3]/40 text-[#00b8a3] text-xs font-bold hover:bg-[#00b8a3]/25 transition-colors"
-                >
-                  Switch to Copilot
-                </button>
-                <button
-                  onClick={handleRejectCopilot}
-                  className="flex-1 py-1.5 rounded-lg bg-[var(--color-border)] border border-[var(--color-border)] text-[var(--color-muted)] text-xs hover:bg-[var(--color-border)] transition-colors"
-                >
-                  Stay Socratic
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {isStreaming && (
           <Message
-            msg={{ role: 'assistant', content: streamingContent, timestamp: Date.now() }}
-            streaming={isWaitingForFirst && !streamingContent}
+            msg={{ role: 'assistant', content: streamingContent, timestamp: 0 }}
+            waiting={isWaitingForFirst && !streamingContent}
+            streaming
           />
         )}
 
-        {mode === 'copilot' && codeWriteStatus === 'writing' && (
-          <div className="flex items-center gap-1.5 ml-9 mb-2 text-[11px] text-[#00b8a3]/70">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#00b8a3] animate-pulse shrink-0" />
-            Writing to editor…
+        {showOffer && (
+          <div className="ml-10 mb-3 flex flex-wrap gap-2 rise">
+            <button
+              className="btn btn-primary"
+              onClick={() => send('Yes, please write it into my editor.', { copilot: true })}
+            >
+              Write it into my editor
+            </button>
+            <button className="btn" onClick={() => setOfferDismissedAt(allMessages.length)}>
+              Keep guiding me
+            </button>
           </div>
         )}
-        {mode === 'copilot' && codeWriteStatus === 'done' && (
-          <div className="ml-9 mb-2 text-[11px] text-[#00b8a3]">✓ Written to editor</div>
+
+        {lastWasCopilot && codeWriteStatus === 'writing' && (
+          <p className="ml-10 mb-2 text-xs text-theme-muted m-0" role="status">Writing to your editor…</p>
         )}
-        {mode === 'copilot' && codeWriteStatus === 'failed' && (
-          <div className="ml-9 mb-2 text-[11px] text-[#ef4743]">⚠ Could not write: {codeWriteError}</div>
+        {lastWasCopilot && codeWriteStatus === 'done' && (
+          <p className="ml-10 mb-2 text-xs font-bold text-theme-good m-0 rise" role="status">
+            Written to your editor. Undo in the editor (Ctrl/Cmd+Z) brings your code back.
+          </p>
+        )}
+        {lastWasCopilot && codeWriteStatus === 'failed' && (
+          <p className="ml-10 mb-2 text-xs font-bold text-theme-bad m-0 rise" role="alert">
+            Couldn't write to the editor: {codeWriteError} The code is in the message above; your editor is unchanged.
+          </p>
         )}
 
         {error && (
-          <div className="mx-auto rounded-lg px-3 py-2 bg-[#ef4743]/10 border border-[#ef4743]/30 text-xs text-[#ef4743] mb-3">
+          <div className="tint-bad rounded-xl px-3 py-2 text-sm mb-3 rise" role="alert">
             {error}
           </div>
         )}
@@ -354,38 +316,62 @@ export function ChatView({ sessionId, onClose }: ChatViewProps) {
         <div ref={bottomRef} />
       </div>
 
-      {/* Input */}
-      <div className="border-t border-[var(--color-border)] px-3 py-2.5 shrink-0 bg-theme-base">
+      <div className="border-t border-theme-border px-3 pt-2 pb-2.5 shrink-0 bg-theme-base">
+        <div className="flex items-center gap-1.5 mb-2">
+          <button
+            className="btn px-2.5 py-1 text-xs"
+            onClick={handleHint}
+            disabled={isStreaming || hintLevel >= MAX_HINT_LEVEL || !session}
+            title={
+              hintLevel >= MAX_HINT_LEVEL
+                ? 'You have had all three hints for this conversation'
+                : `Hints get more specific each time. Next: ${HINT_NAMES[hintLevel + 1]}`
+            }
+          >
+            {hintLevel >= MAX_HINT_LEVEL ? 'All 3 hints used' : `Hint ${hintLevel + 1} of 3: ${HINT_NAMES[hintLevel + 1]}`}
+          </button>
+          <button
+            className={`btn px-2.5 py-1 text-xs ${writeMode ? 'btn-primary' : ''}`}
+            aria-pressed={writeMode}
+            onClick={() => {
+              setWriteMode((v) => !v);
+              inputRef.current?.focus();
+            }}
+            disabled={isStreaming}
+            title="Blink writes the code into your editor for the next message only"
+          >
+            Write it for me
+          </button>
+        </div>
         <div className="flex gap-2 items-end">
           <textarea
+            ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              mode === 'copilot'
-                ? "Describe what you'd like me to write…"
-                : 'Ask Buddy… (Shift+Enter for newline)'
-            }
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSend();
+              }
+            }}
+            aria-label={writeMode ? 'Tell Blink what to write' : 'Message Blink'}
+            placeholder={writeMode ? 'What should I write? It replaces your editor (undoable)' : 'Ask Blink (Shift+Enter for a new line)'}
             rows={1}
-            className="flex-1 bg-theme-surface border border-[var(--color-border)] rounded-xl px-3 py-2 text-sm text-theme-text placeholder-[var(--color-muted)] focus:outline-none focus:border-theme-accent resize-none min-h-[36px] max-h-[100px] leading-5 transition-colors"
-            style={{ height: 'auto' }}
+            className="field flex-1 min-w-0 px-3 py-2 text-sm resize-none min-h-[2.375rem] max-h-[7rem] leading-5"
             onInput={(e) => {
               const el = e.currentTarget;
               el.style.height = 'auto';
-              el.style.height = Math.min(el.scrollHeight, 100) + 'px';
+              el.style.height = Math.min(el.scrollHeight, 112) + 'px';
             }}
             disabled={isStreaming}
           />
           <button
             onClick={handleSend}
+            aria-label="Send"
             disabled={!input.trim() || isStreaming}
-            className={`w-8 h-8 rounded-xl flex items-center justify-center text-sm font-bold disabled:opacity-35 disabled:cursor-not-allowed transition-colors shrink-0 ${
-              mode === 'copilot'
-                ? 'bg-[#00b8a3] text-white hover:bg-[#00b8a3]/90'
-                : 'bg-theme-accent text-theme-on-accent hover:bg-theme-accent'
-            }`}
+            className="btn btn-primary w-10 h-[2.375rem] px-0 shrink-0"
           >
-            ↑
+            <SendIcon />
           </button>
         </div>
       </div>

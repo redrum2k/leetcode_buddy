@@ -36,22 +36,18 @@ export function ModuleSelector({ currentSlug, onSelect }: ModuleSelectorProps) {
   }));
 
   return (
-    <div className="flex items-center gap-2.5">
-      <label className="text-[11px] font-semibold text-[var(--color-muted)] uppercase tracking-wider shrink-0">
-        Plan
-      </label>
-      <select
-        value={currentSlug ?? ''}
-        onChange={(e) => onSelect(e.target.value || null)}
-        className="flex-1 bg-theme-surface border border-[var(--color-border)] rounded-md px-2.5 py-1.5 text-xs text-theme-text focus:outline-none focus:border-theme-accent transition-colors appearance-none cursor-pointer"
-      >
-        <option value="">— None —</option>
-        {merged.map((p) => (
-          <option key={p.slug} value={p.slug}>
-            {p.name}
-          </option>
-        ))}
-      </select>
-    </div>
+    <select
+      aria-label="Study plan"
+      value={currentSlug ?? ''}
+      onChange={(e) => onSelect(e.target.value || null)}
+      className="field w-full px-3 py-2 text-sm cursor-pointer"
+    >
+      <option value="">No plan selected</option>
+      {merged.map((p) => (
+        <option key={p.slug} value={p.slug}>
+          {p.name}
+        </option>
+      ))}
+    </select>
   );
 }
