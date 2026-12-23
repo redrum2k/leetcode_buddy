@@ -148,7 +148,7 @@ function Bench() {
             src={`?view=page&lc=${lc}`}
             style={{ width: '100%', height: 360, border: '1px solid #c8cbd6', borderRadius: 10 }}
           />
-          {gallery && ['#ffffff', '#1a1a1a', '#15182b'].map((bg) => (
+          {gallery && ['#ffffff', '#1a1a1a', '#3c3c3c'].map((bg) => (
             <div key={bg} style={{ background: bg, borderRadius: 10, padding: 12, display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 8, border: '1px solid #c8cbd6' }}>
               {MOODS.map((m) => (
                 <figure key={m} style={{ margin: 0, textAlign: 'center', color: bg === '#ffffff' ? '#555' : '#bbb', fontSize: 11 }}>
