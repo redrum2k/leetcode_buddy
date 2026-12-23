@@ -2,29 +2,38 @@ import type { Submission, SubmissionStatus } from '@/types';
 
 // Pure aggregations over stored submissions. Everything here is derived from
 // fields we actually store (timestamp, status, language, topicTags, problemSlug);
-// nothing is estimated. Days and hours use the browser's local time zone.
+// nothing is estimated.
+//
+// Days are UTC days, because that is how LeetCode draws its own calendar and
+// counts its streak: its day rolls over at 00:00 UTC wherever you are. Counting
+// local days instead shows gaps LeetCode does not (an evening submission and the
+// next morning's can land on the same local day, leaving the one between empty).
+// Only practiceTimes() uses local time, since "when do I practise" is about your clock.
 
 const DAY_MS = 86_400_000;
 
-/** Local calendar day as YYYY-MM-DD. */
+/** LeetCode's calendar day (UTC) as YYYY-MM-DD. */
 export function dayKey(ts: number): string {
-  const d = new Date(ts);
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${m}-${day}`;
+  return new Date(ts).toISOString().slice(0, 10);
 }
 
 function startOfDay(ts: number): number {
-  const d = new Date(ts);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
+  return Math.floor(ts / DAY_MS) * DAY_MS;
 }
 
-/** Moves by whole calendar days, safe across daylight-saving changes. */
+/** Moves by whole UTC days (UTC has no daylight saving, so a day is always 24 h). */
 function addDays(ts: number, days: number): number {
-  const d = new Date(ts);
-  d.setDate(d.getDate() + days);
-  return d.getTime();
+  return ts + days * DAY_MS;
+}
+
+/** Monday-based weekday (0 = Monday) of the UTC day containing `ts`. */
+export function weekdayOf(ts: number): number {
+  return (new Date(ts).getUTCDay() + 6) % 7;
+}
+
+/** The next moment LeetCode's day rolls over (00:00 UTC), as a timestamp. */
+export function nextDayStart(now: number): number {
+  return startOfDay(now) + DAY_MS;
 }
 
 // ── Streaks ───────────────────────────────────────────────────────────────────
@@ -36,7 +45,7 @@ export interface Streaks {
   practisedToday: boolean;
 }
 
-/** A practice day is any local day with at least one submission, accepted or not. */
+/** A practice day is any UTC day with at least one submission, accepted or not. */
 export function computeStreaks(submissions: Submission[], now: number): Streaks {
   const days = new Set(submissions.map((s) => dayKey(s.timestamp)));
   if (days.size === 0) return { current: 0, longest: 0, practisedToday: false };
@@ -53,7 +62,7 @@ export function computeStreaks(submissions: Submission[], now: number): Streaks 
   let longest = 1;
   let run = 1;
   for (let i = 1; i < sorted.length; i++) {
-    const prev = new Date(`${sorted[i - 1]}T00:00:00`).getTime();
+    const prev = Date.parse(`${sorted[i - 1]}T00:00:00Z`);
     run = dayKey(addDays(prev, 1)) === sorted[i] ? run + 1 : 1;
     if (run > longest) longest = run;
   }
@@ -117,8 +126,8 @@ export function solvedOverTime(submissions: Submission[], now: number): SolvedPo
 
   const out: SolvedPoint[] = [];
   const cursor = new Date(firsts[0]);
-  cursor.setDate(1);
-  cursor.setHours(0, 0, 0, 0);
+  cursor.setUTCDate(1);
+  cursor.setUTCHours(0, 0, 0, 0);
   const last = monthKey(now);
   let cumulative = 0;
   for (;;) {
@@ -127,7 +136,7 @@ export function solvedOverTime(submissions: Submission[], now: number): SolvedPo
     cumulative += newlySolved;
     out.push({ month: key, newlySolved, cumulative });
     if (key >= last) break;
-    cursor.setMonth(cursor.getMonth() + 1);
+    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
   }
   return out;
 }

@@ -11,6 +11,7 @@ import {
   languageBreakdown,
   recentTrend,
   practiceTimes,
+  weekdayOf,
   type Streaks,
   type CalendarDay,
   type SolvedPoint,
@@ -57,8 +58,7 @@ function countUniqueSolved(
 
 /** Days shown in the calendar: whole weeks ending with the current (partial) week. */
 export function calendarDays(now: number): number {
-  const weekday = (new Date(now).getDay() + 6) % 7; // 0 = Monday
-  return (CALENDAR_WEEKS - 1) * 7 + weekday + 1;
+  return (CALENDAR_WEEKS - 1) * 7 + weekdayOf(now) + 1; // weekdayOf: 0 = Monday, LeetCode (UTC) days
 }
 
 export function useStats(activePlanSlug: string | null, refreshKey = 0) {

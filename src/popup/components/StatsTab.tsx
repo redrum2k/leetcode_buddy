@@ -7,7 +7,7 @@ import { BackfillProgress } from './BackfillProgress';
 import { ModuleSelector } from './ModuleSelector';
 import { Calendar, StackBar, BarList, AttemptColumns, HourColumns, Columns, SolvedLine } from './charts';
 import { Count, EmptyState, Section, Skeleton, useDataVersion, tint } from '../ui';
-import type { PeriodSummary } from '@/lib/stats/activity';
+import { nextDayStart, type PeriodSummary } from '@/lib/stats/activity';
 import type { SubmissionStatus } from '@/types';
 
 function Delta({ now, before, unit = '', higherIsBetter = true }: { now: number; before: number; unit?: string; higherIsBetter?: boolean }) {
@@ -114,6 +114,8 @@ export function StatsTab() {
   }
 
   const { streaks, trend, attempts, times } = stats;
+  // LeetCode's day rolls over at 00:00 UTC; show that moment on the user's clock.
+  const resetTime = new Date(nextDayStart(Date.now())).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const solved = stats.easySolved + stats.mediumSolved + stats.hardSolved;
   const planPct = stats.planProgress
     ? Math.round((stats.planProgress.solved / Math.max(1, stats.planProgress.total)) * 100)
@@ -131,8 +133,9 @@ export function StatsTab() {
       >
         <Calendar days={stats.calendar} />
         <p className="text-xs text-theme-muted m-0">
-          A day counts when you submit anything, accepted or not.
-          {streaks.current > 0 && !streaks.practisedToday && ' Submit today to keep it going.'}
+          A day counts when you submit anything, accepted or not. Days follow LeetCode's clock: a new day
+          starts at {resetTime} your time.
+          {streaks.current > 0 && !streaks.practisedToday && ` Submit before ${resetTime} to keep it going.`}
         </p>
       </Section>
 

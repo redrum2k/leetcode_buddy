@@ -28,7 +28,8 @@ const make = (overrides: Partial<Submission>): Submission => ({
 });
 
 // Local-time helper so the tests pass in any time zone.
-const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime();
+// Days are LeetCode (UTC) days, so test times are given in UTC.
+const at = (y: number, m: number, d: number, h = 12) => Date.UTC(y, m - 1, d, h);
 const NOW = at(2026, 3, 15, 18);
 
 describe('dayKey', () => {
@@ -38,6 +39,22 @@ describe('dayKey', () => {
 });
 
 describe('computeStreaks', () => {
+  it('counts LeetCode (UTC) days, so evening-then-morning submissions leave no gap', () => {
+    // Someone in New York (UTC-5): Mon 8pm, Wed 9am, Wed 8pm, Fri 9am local.
+    // Locally Tuesday and Thursday are empty; in UTC every day Tue..Fri has one.
+    const subs = [
+      make({ timestamp: Date.UTC(2026, 2, 10, 1) }), // Tue 01:00 UTC = Mon 8pm local
+      make({ timestamp: Date.UTC(2026, 2, 11, 14) }), // Wed 14:00 UTC = Wed 9am local
+      make({ timestamp: Date.UTC(2026, 2, 12, 1) }), // Thu 01:00 UTC = Wed 8pm local
+      make({ timestamp: Date.UTC(2026, 2, 13, 14) }), // Fri 14:00 UTC = Fri 9am local
+    ];
+    const r = computeStreaks(subs, Date.UTC(2026, 2, 13, 20));
+    expect(r).toEqual({ current: 4, longest: 4, practisedToday: true });
+    const cal = activityCalendar(subs, Date.UTC(2026, 2, 13, 20), 4);
+    expect(cal.map((d) => d.date)).toEqual(['2026-03-10', '2026-03-11', '2026-03-12', '2026-03-13']);
+    expect(cal.every((d) => d.submissions === 1)).toBe(true);
+  });
+
   it('is zero with no submissions', () => {
     expect(computeStreaks([], NOW)).toEqual({ current: 0, longest: 0, practisedToday: false });
   });
@@ -203,10 +220,12 @@ describe('recentTrend', () => {
 describe('practiceTimes', () => {
   it('buckets by local hour and Monday-first weekday', () => {
     // 2026-03-15 is a Sunday, 2026-03-16 a Monday.
+    // This one stat is about your own clock, so it uses local time.
+    const local = (y: number, m: number, d: number, h: number) => new Date(y, m - 1, d, h).getTime();
     const subs = [
-      make({ timestamp: at(2026, 3, 15, 21) }),
-      make({ timestamp: at(2026, 3, 16, 21) }),
-      make({ timestamp: at(2026, 3, 16, 7) }),
+      make({ timestamp: local(2026, 3, 15, 21) }),
+      make({ timestamp: local(2026, 3, 16, 21) }),
+      make({ timestamp: local(2026, 3, 16, 7) }),
     ];
     const r = practiceTimes(subs);
     expect(r.byHour[21]).toBe(2);
