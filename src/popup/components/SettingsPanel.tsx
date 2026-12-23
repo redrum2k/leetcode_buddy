@@ -32,7 +32,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
   return (
     <div className="p-4 flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-base font-extrabold">Settings</h2>
+        <h2 className="text-base font-bold">Settings</h2>
         <button
           onClick={onClose}
           className="btn px-2.5 py-1 text-xs"
@@ -43,7 +43,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
 
       {/* API Key */}
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="api-key" className="text-xs font-bold text-theme-muted">
+        <label htmlFor="api-key" className="text-xs font-semibold text-theme-muted">
           Anthropic API key
         </label>
         <input
@@ -61,7 +61,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
 
       {/* Model */}
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="model" className="text-xs font-bold text-theme-muted">
+        <label htmlFor="model" className="text-xs font-semibold text-theme-muted">
           Model
         </label>
         <select
@@ -80,26 +80,22 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
 
       {/* Appearance */}
       <div className="flex flex-col gap-3 border-t border-theme-border pt-4">
-        <p className="text-2xs font-bold text-theme-muted">
+        <p className="text-2xs font-semibold text-theme-muted">
           Appearance
         </p>
 
         {/* Theme */}
         <div className="flex flex-col gap-1.5">
-          <p className="text-xs font-bold text-theme-muted m-0">
+          <p className="text-xs font-semibold text-theme-muted m-0">
             Theme
           </p>
-          <div className="flex gap-1.5">
+          <div className="seg">
             {(['auto', 'light', 'dark'] as ThemePreference[]).map((t) => (
               <button
                 key={t}
                 aria-pressed={prefs.theme === t}
                 onClick={() => void updatePref({ theme: t })}
-                className={`flex-1 py-1.5 rounded-lg text-xs font-bold capitalize transition-colors ${
-                  prefs.theme === t
-                    ? 'bg-theme-accent-tint text-theme-accent-ink border border-[var(--color-accent-tint)]'
-                    : 'bg-theme-surface text-theme-muted border border-theme-border hover:text-theme-text'
-                }`}
+                className="seg-item"
               >
                 {t === 'auto' ? 'Auto' : t === 'light' ? 'Light' : 'Dark'}
               </button>
@@ -134,20 +130,16 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
 
         {/* Font size */}
         <div className="flex flex-col gap-1.5">
-          <p className="text-xs font-bold text-theme-muted m-0">
+          <p className="text-xs font-semibold text-theme-muted m-0">
             Font size
           </p>
-          <div className="flex gap-1.5">
+          <div className="seg">
             {(['small', 'medium', 'large'] as FontSize[]).map((s) => (
               <button
                 key={s}
                 aria-pressed={prefs.fontSize === s}
                 onClick={() => void updatePref({ fontSize: s })}
-                className={`flex-1 py-1.5 rounded-lg text-xs font-bold capitalize transition-colors ${
-                  prefs.fontSize === s
-                    ? 'bg-theme-accent-tint text-theme-accent-ink border border-[var(--color-accent-tint)]'
-                    : 'bg-theme-surface text-theme-muted border border-theme-border hover:text-theme-text'
-                }`}
+                className="seg-item"
               >
                 {s.charAt(0).toUpperCase() + s.slice(1)}
               </button>
@@ -158,7 +150,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
 
       {/* System prompt info */}
       <div className="bg-theme-surface border border-theme-border rounded-lg p-3">
-        <p className="text-xs font-bold text-theme-muted mb-1">Customise the tutor</p>
+        <p className="text-xs font-semibold text-theme-muted mb-1">Customise the tutor</p>
         <p className="text-2xs text-theme-muted leading-relaxed">
           Edit{' '}
           <code className="text-theme-accent-ink bg-[var(--color-border)] px-1 py-0.5 rounded text-2xs">

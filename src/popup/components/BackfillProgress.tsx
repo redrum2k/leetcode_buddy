@@ -23,10 +23,10 @@ export function BackfillProgress() {
     return (
       <div className="tint-bad rounded-xl px-3 py-2.5 text-sm rise flex items-start justify-between gap-3" role="alert">
         <span>
-          <strong className="font-extrabold">Sync stopped.</strong>{' '}
+          <strong className="font-bold">Sync stopped.</strong>{' '}
           {(progress.error ?? 'Something went wrong').replace(/[.\s]+$/, '')}. Check you're signed in to LeetCode, then sync again.
         </span>
-        <button className="shrink-0 underline font-bold" onClick={() => setProgress(null)}>
+        <button className="shrink-0 underline font-semibold" onClick={() => setProgress(null)}>
           Dismiss
         </button>
       </div>
@@ -45,7 +45,7 @@ export function BackfillProgress() {
 
   return (
     <div className="card px-3 py-2.5 rise" role="status">
-      <p className="text-sm font-bold m-0 mb-2">{label}</p>
+      <p className="text-sm font-semibold m-0 mb-2">{label}</p>
       <div className="h-1.5 rounded-full bg-theme-elevated overflow-hidden">
         {pct != null ? (
           <div

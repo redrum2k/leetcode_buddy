@@ -78,7 +78,7 @@ export function StackBar({ parts }: { parts: { label: string; value: number; col
           <div key={p.label} className="flex items-baseline gap-1.5">
             <span className="w-2 h-2 rounded-full self-center" style={{ background: p.color }} aria-hidden="true" />
             <dt className="text-theme-muted">{p.label}</dt>
-            <dd className="font-extrabold m-0">{p.value}</dd>
+            <dd className="font-bold m-0">{p.value}</dd>
           </div>
         ))}
       </dl>
@@ -108,7 +108,7 @@ export function BarList<K extends string>({
               style={css({ '--i': i, width: `${(e.count / max) * 100}%`, background: colorOf ? colorOf(e.key) : LIT })}
             />
           </span>
-          <span className="font-bold tabular-nums text-right min-w-[4.5rem]">
+          <span className="font-semibold tabular-nums text-right min-w-[4.5rem]">
             {e.count} <span className="text-theme-muted font-semibold">({Math.round(e.share * 100)}%)</span>
           </span>
         </li>
@@ -139,7 +139,7 @@ export function Columns({
       <div className="flex items-end gap-[3px]" style={{ height }} aria-hidden="true">
         {values.map((v, i) => (
           <div key={i} className="flex-1 flex flex-col items-center justify-end h-full gap-1" title={`${labels[i] ?? i}: ${v}`}>
-            {showValues && <span className="text-2xs font-bold leading-none">{v}</span>}
+            {showValues && <span className="text-2xs font-semibold leading-none">{v}</span>}
             <div
               className="w-full rounded-t-[4px] grow-y"
               style={css({

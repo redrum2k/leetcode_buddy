@@ -117,7 +117,7 @@ export function EmptyState({
   return (
     <div className="flex flex-col items-center justify-center text-center gap-2 px-8 py-10 h-full min-h-[16rem] rise">
       <Blink mood={mood} size={104} />
-      <h2 className="text-base font-extrabold mt-1">{title}</h2>
+      <h2 className="text-base font-bold mt-1">{title}</h2>
       {children && <p className="text-sm text-theme-muted max-w-[32ch] leading-relaxed">{children}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>

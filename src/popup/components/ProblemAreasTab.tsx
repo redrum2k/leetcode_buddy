@@ -3,6 +3,7 @@ import { getAllSubmissions, getProblemsBySlug } from '@/lib/db/repos';
 import { computeProblemAreas, type ProblemArea } from '@/lib/scoring/problemAreas';
 import { getSimilarProblems, type SimilarQuestion } from '@/lib/scoring/similarProblems';
 import { topicProgress, type TopicProgress } from '@/lib/stats/activity';
+import { goToProblem } from '../nav';
 import { DIFF_COLOR, EmptyState, Skeleton, useDataVersion } from '../ui';
 import type { Submission, Difficulty } from '@/types';
 
@@ -56,14 +57,12 @@ async function computePractice(
 
 function ProblemLink({ slug, title }: { slug: string; title: string }) {
   return (
-    <a
-      href={`https://leetcode.com/problems/${slug}/`}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="hover:text-theme-accent-ink hover:underline transition-colors truncate"
+    <button
+      onClick={() => void goToProblem(slug)}
+      className="text-left hover:text-theme-accent-ink hover:underline transition-colors truncate max-w-full"
     >
       {title}
-    </a>
+    </button>
   );
 }
 
@@ -72,7 +71,7 @@ const CAP = 10;
 function SectionHeading({ children, count }: { children: string; count: number }) {
   if (count === 0) return null;
   return (
-    <h3 className="text-xs text-theme-muted font-bold mb-1 px-4 mt-2.5">
+    <h3 className="text-xs text-theme-muted font-semibold mb-1 px-4 mt-2.5">
       {children}
     </h3>
   );
@@ -124,10 +123,10 @@ function TopicRow({ area, progress, index, allSubmissions, isExpanded, onToggle 
           className="w-10 h-10 rounded-xl bg-theme-accent-tint flex flex-col items-center justify-center shrink-0"
           title="Pain score: failed submissions weighted Easy 3, Medium 2, Hard 1"
         >
-          <span className="text-sm font-black leading-none text-theme-accent-ink">{area.painScore}</span>
+          <span className="text-sm font-extrabold leading-none text-theme-accent-ink">{area.painScore}</span>
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-extrabold capitalize leading-tight m-0 truncate">
+          <p className="text-sm font-bold capitalize leading-tight m-0 truncate">
             {area.topic.replace(/-/g, ' ')}
           </p>
           <div className="flex items-center gap-2 mt-1.5">
@@ -139,18 +138,18 @@ function TopicRow({ area, progress, index, allSubmissions, isExpanded, onToggle 
             >
               <div className="h-full rounded-full grow-x" style={{ width: `${failPct}%`, background: failColor }} />
             </div>
-            <span className="w-14 text-right text-2xs font-bold tabular-nums whitespace-nowrap" style={{ color: failColor }} aria-hidden="true">
+            <span className="w-14 text-right text-2xs font-semibold tabular-nums whitespace-nowrap" style={{ color: failColor }} aria-hidden="true">
               {failPct}% fail
             </span>
           </div>
-          <p className="flex items-center gap-3 text-2xs font-bold tabular-nums mt-1 m-0">
+          <p className="flex items-center gap-3 text-2xs font-medium tabular-nums text-theme-muted mt-1 m-0">
             {progress && (
-              <span style={{ color: 'var(--color-good)' }} title="Problems solved, of those you tried">
+              <span title="Problems solved, of those you tried">
                 <span aria-hidden="true">✓ {progress.solved}/{progress.attempted}</span>
                 <span className="sr-only">solved {progress.solved} of {progress.attempted} tried</span>
               </span>
             )}
-            <span style={{ color: 'var(--color-bad)' }} title="Failed submissions">
+            <span title="Failed submissions">
               <span aria-hidden="true">✕ {area.failedSubmissions.length}</span>
               <span className="sr-only">{area.failedSubmissions.length} failed submissions</span>
             </span>
@@ -196,8 +195,8 @@ function TopicRow({ area, progress, index, allSubmissions, isExpanded, onToggle 
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className="text-2xs font-bold w-4 text-center shrink-0"
-                        style={{ color: DIFF_COLOR[p.difficulty] }}
+                        className="text-2xs font-medium w-4 text-center shrink-0 text-theme-muted"
+                        title={p.difficulty}
                       >
                         {p.difficulty[0]}
                       </span>
@@ -213,7 +212,7 @@ function TopicRow({ area, progress, index, allSubmissions, isExpanded, onToggle 
                 {revisit.length > CAP && (
                   <button
                     onClick={() => setShowMoreRevisit((v) => !v)}
-                    className="px-4 py-1 text-2xs text-theme-accent-ink hover:text-theme-accent-ink transition-colors"
+                    className="more-btn ml-2"
                   >
                     {showMoreRevisit ? 'Show less' : `+${revisit.length - CAP} more`}
                   </button>
@@ -234,8 +233,8 @@ function TopicRow({ area, progress, index, allSubmissions, isExpanded, onToggle 
                       className="flex items-center gap-2 px-4 py-1.5 hover:bg-theme-elevated transition-colors min-w-0"
                     >
                       <span
-                        className="text-2xs font-bold w-4 text-center shrink-0"
-                        style={{ color: DIFF_COLOR[diff] }}
+                        className="text-2xs font-medium w-4 text-center shrink-0 text-theme-muted"
+                        title={diff}
                       >
                         {diff[0]}
                       </span>
@@ -248,7 +247,7 @@ function TopicRow({ area, progress, index, allSubmissions, isExpanded, onToggle 
                 {practice.length > CAP && (
                   <button
                     onClick={() => setShowMorePractice((v) => !v)}
-                    className="px-4 py-1 text-2xs text-theme-accent-ink hover:text-theme-accent-ink transition-colors"
+                    className="more-btn ml-2"
                   >
                     {showMorePractice ? 'Show less' : `+${practice.length - CAP} more`}
                   </button>

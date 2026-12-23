@@ -11,7 +11,7 @@ export function ProgressBar({ value, color = 'var(--color-lit)', label }: Progre
       {label && (
         <div className="flex justify-between text-xs text-theme-muted mb-1.5">
           <span>{label}</span>
-          <span className="font-bold text-theme-text">{pct}%</span>
+          <span className="font-semibold text-theme-text">{pct}%</span>
         </div>
       )}
       <div className="h-2 rounded-full bg-theme-elevated overflow-hidden">

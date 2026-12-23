@@ -233,7 +233,7 @@ export function ChatView({ sessionId, onClose, mood }: ChatViewProps) {
   return (
     <div className="flex flex-col flex-1 min-h-0 bg-theme-base sheet-enter">
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-theme-border shrink-0">
-        <p className="text-sm font-extrabold truncate m-0 min-w-0">
+        <p className="text-sm font-bold truncate m-0 min-w-0">
           {problemTitle ?? 'Chat with Blink'}
         </p>
         <div className="flex items-center gap-1 shrink-0">
@@ -297,12 +297,12 @@ export function ChatView({ sessionId, onClose, mood }: ChatViewProps) {
           <p className="ml-10 mb-2 text-xs text-theme-muted m-0" role="status">Writing to your editor…</p>
         )}
         {lastWasCopilot && codeWriteStatus === 'done' && (
-          <p className="ml-10 mb-2 text-xs font-bold text-theme-good m-0 rise" role="status">
+          <p className="ml-10 mb-2 text-xs font-semibold text-theme-good m-0 rise" role="status">
             Written to your editor. Undo in the editor (Ctrl/Cmd+Z) brings your code back.
           </p>
         )}
         {lastWasCopilot && codeWriteStatus === 'failed' && (
-          <p className="ml-10 mb-2 text-xs font-bold text-theme-bad m-0 rise" role="alert">
+          <p className="ml-10 mb-2 text-xs font-semibold text-theme-bad m-0 rise" role="alert">
             Couldn't write to the editor: {codeWriteError} The code is in the message above; your editor is unchanged.
           </p>
         )}

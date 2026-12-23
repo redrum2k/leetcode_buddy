@@ -55,7 +55,7 @@ export function ChatBar({ onOpenChat }: ChatBarProps) {
     >
       {context && (
         <p className="text-xs text-theme-muted mb-1.5 truncate m-0">
-          On the page: <span className="font-bold text-theme-text">{context.title}</span>
+          On the page: <span className="font-semibold text-theme-text">{context.title}</span>
         </p>
       )}
       <div className="flex gap-2">

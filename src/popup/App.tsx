@@ -138,8 +138,8 @@ export function App() {
       >
         <Blink mood={mood} size={52} title={`Blink, ${mood}`} />
         <div className="flex-1 min-w-0">
-          <h1 className="text-2xs font-bold text-theme-muted">LeetCode Buddy</h1>
-          <p key={said} className="text-sm font-bold leading-snug m-0 rise" aria-live="polite">
+          <h1 className="text-2xs font-semibold text-theme-muted">LeetCode Buddy</h1>
+          <p key={said} className="text-sm font-semibold leading-snug m-0 rise" aria-live="polite">
             {said || '\u00a0'}
           </p>
         </div>
@@ -191,12 +191,12 @@ export function App() {
                   tabIndex={activeTab === tab ? 0 : -1}
                   onClick={() => handleTabChange(tab)}
                   className={`relative flex-auto px-1 py-1.5 text-sm whitespace-nowrap rounded-lg transition-colors ${
-                    activeTab === tab ? 'font-extrabold text-theme-text' : 'font-semibold text-theme-muted hover:text-theme-text'
+                    activeTab === tab ? 'font-bold text-theme-text' : 'font-semibold text-theme-muted hover:text-theme-text'
                   }`}
                 >
                   {TAB_LABELS[tab]}
                   {tab === 'review' && dueCount > 0 && (
-                    <span className="ml-1 text-2xs font-extrabold text-theme-accent-ink tabular-nums">
+                    <span className="ml-1 text-2xs font-bold text-theme-accent-ink tabular-nums">
                       {dueCount > 99 ? '99+' : dueCount}
                       <span className="sr-only"> due</span>
                     </span>

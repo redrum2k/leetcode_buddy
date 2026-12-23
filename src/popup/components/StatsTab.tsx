@@ -39,10 +39,10 @@ function TrendFigure({ label, value, suffix, children }: { label: string; value:
     <div className="flex flex-col gap-0.5 min-w-0">
       <dt className="text-xs text-theme-muted">{label}</dt>
       <dd className="m-0 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-        <span className="text-2xl font-black leading-none tracking-tight">
+        <span className="text-xl font-bold leading-none tracking-tight">
           <Count value={value} suffix={suffix} />
         </span>
-        <span className="text-xs font-bold whitespace-nowrap">{children}</span>
+        <span className="text-xs font-semibold whitespace-nowrap">{children}</span>
       </dd>
     </div>
   );
@@ -143,36 +143,44 @@ export function StatsTab() {
     <div className="p-4 pb-6 flex flex-col gap-7">
       <BackfillProgress />
 
-      <Section
-        index={0}
-        title={streaks.current > 0 ? `${streaks.current}-day streak` : 'No streak running'}
-        note={`Longest ${streaks.longest} day${streaks.longest === 1 ? '' : 's'}`}
-      >
+      {/* The one thing to look at first: the streak, the calendar behind it, and the last month. */}
+      <section className="card p-4 flex flex-col gap-3 rise" aria-label="Streak and recent activity">
+        <div className="flex items-end justify-between gap-3">
+          <h2 className="flex items-baseline gap-2">
+            <span className="text-4xl font-extrabold leading-none tracking-tight text-theme-accent-ink">
+              <Count value={streaks.current} />
+            </span>
+            <span className="text-sm font-semibold">day streak</span>
+          </h2>
+          <span className="text-xs text-theme-muted">
+            Longest {streaks.longest} {streaks.longest === 1 ? 'day' : 'days'}
+          </span>
+        </div>
         <Calendar days={stats.calendar} />
         <p className="text-xs text-theme-muted m-0">
           {streaks.current > 0 && !streaks.practisedToday
             ? `Submit before ${resetTime} to keep the streak.`
             : `Any submission counts. New day at ${resetTime}.`}
         </p>
-      </Section>
-
-      <Section index={1} title={`Last ${TREND_DAYS} days`}>
-        <dl className="grid grid-cols-3 gap-3 m-0">
-          <TrendFigure label="Newly solved" value={trend.current.newlySolved}>
-            <Delta now={trend.current.newlySolved} before={trend.previous.newlySolved} />
-          </TrendFigure>
-          <TrendFigure label="Submissions" value={trend.current.submissions}>
-            <Delta now={trend.current.submissions} before={trend.previous.submissions} />
-          </TrendFigure>
-          <TrendFigure label="Accepted" value={pct(trend.current)} suffix="%">
-            {trend.current.acceptanceRate === null || trend.previous.acceptanceRate === null ? (
-              <NoDelta label="nothing to compare" />
-            ) : (
-              <Delta now={pct(trend.current)} before={pct(trend.previous)} unit="pp" />
-            )}
-          </TrendFigure>
-        </dl>
-      </Section>
+        <div className="border-t border-theme-border pt-3 flex flex-col gap-2">
+          <h3 className="text-xs font-semibold text-theme-muted">Last {TREND_DAYS} days</h3>
+          <dl className="grid grid-cols-3 gap-3 m-0">
+            <TrendFigure label="Newly solved" value={trend.current.newlySolved}>
+              <Delta now={trend.current.newlySolved} before={trend.previous.newlySolved} />
+            </TrendFigure>
+            <TrendFigure label="Submissions" value={trend.current.submissions}>
+              <Delta now={trend.current.submissions} before={trend.previous.submissions} />
+            </TrendFigure>
+            <TrendFigure label="Accepted" value={pct(trend.current)} suffix="%">
+              {trend.current.acceptanceRate === null || trend.previous.acceptanceRate === null ? (
+                <NoDelta label="nothing to compare" />
+              ) : (
+                <Delta now={pct(trend.current)} before={pct(trend.previous)} unit="pp" />
+              )}
+            </TrendFigure>
+          </dl>
+        </div>
+      </section>
 
       <Section index={2} title="Solved" note={<><Count value={solved} /> {solved === 1 ? 'problem' : 'problems'}</>}>
         <StackBar
@@ -190,9 +198,9 @@ export function StatsTab() {
         {stats.activePlan && stats.planProgress ? (
           <div className="flex flex-col gap-1.5">
             <div className="flex justify-between text-sm">
-              <span className="font-bold truncate">{stats.activePlan.name}</span>
+              <span className="font-semibold truncate">{stats.activePlan.name}</span>
               <span className="shrink-0 ml-2">
-                <span className="font-extrabold"><Count value={stats.planProgress.solved} /></span>
+                <span className="font-bold"><Count value={stats.planProgress.solved} /></span>
                 <span className="text-theme-muted"> of {stats.planProgress.total}</span>
               </span>
             </div>
@@ -201,18 +209,6 @@ export function StatsTab() {
         ) : (
           <p className="text-xs text-theme-muted m-0">Pick a plan to see how far through it you are.</p>
         )}
-      </Section>
-
-      <Section
-        index={4}
-        title="How submissions end"
-        note={<><Count value={stats.totalSubmissions} /> total</>}
-      >
-        <BarList
-          entries={stats.verdicts}
-          labelOf={(k) => VERDICT_SHORT[k] ?? k}
-          colorOf={(k) => (k === 'Accepted' ? 'var(--color-good)' : tint('var(--color-bad)', 75))}
-        />
       </Section>
 
       {attempts.solvedProblems > 0 && (
@@ -235,9 +231,27 @@ export function StatsTab() {
         />
       </Section>
 
-      <Section index={7} title="Languages">
-        <BarList entries={stats.languages.slice(0, 5)} />
-      </Section>
+      <details>
+        <summary className="cursor-pointer text-sm font-semibold text-theme-muted py-1 rounded">
+          Verdicts and languages
+        </summary>
+        <div className="flex flex-col gap-7 pt-4">
+      <Section
+            index={4}
+            title="How submissions end"
+            note={<><Count value={stats.totalSubmissions} /> total</>}
+          >
+            <BarList
+              entries={stats.verdicts}
+              labelOf={(k) => VERDICT_SHORT[k] ?? k}
+              colorOf={(k) => (k === 'Accepted' ? 'var(--color-good)' : tint('var(--color-bad)', 75))}
+            />
+          </Section>
+          <Section index={7} title="Languages">
+            <BarList entries={stats.languages.slice(0, 5)} colorOf={() => 'var(--color-muted)'} />
+          </Section>
+        </div>
+      </details>
 
       <div className="flex items-center justify-between gap-3 pt-1">
         <span className="text-xs text-theme-muted">{formatSynced(prefs.lastBackfill)}</span>
