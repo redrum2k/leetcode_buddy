@@ -20,6 +20,7 @@ function Delta({ now, before, unit = '', higherIsBetter = true }: { now: number;
       <span aria-hidden="true">{d > 0 ? '▲' : '▼'}</span>
       <span className="sr-only">{d > 0 ? 'up' : 'down'}</span> {Math.abs(d)}
       {unit && ` ${unit}`}
+      <span className="sr-only"> from the {TREND_DAYS} days before</span>
     </span>
   );
 }
@@ -155,7 +156,7 @@ export function StatsTab() {
         </p>
       </Section>
 
-      <Section index={1} title={`Last ${TREND_DAYS} days`} note={`compared with the ${TREND_DAYS} before`}>
+      <Section index={1} title={`Last ${TREND_DAYS} days`}>
         <dl className="grid grid-cols-3 gap-3 m-0">
           <TrendFigure label="Newly solved" value={trend.current.newlySolved}>
             <Delta now={trend.current.newlySolved} before={trend.previous.newlySolved} />
