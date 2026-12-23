@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATCH_UP_AFTER_MS, catchUpDue, takeUnknown } from '@/lib/sync';
+import { CATCH_UP_AFTER_MS, catchUpDue, nextNightlySync, takeUnknown } from '@/lib/sync';
 
 describe('takeUnknown', () => {
   const known = new Set(['3', '2', '1']);
@@ -21,5 +21,16 @@ describe('catchUpDue', () => {
   it('is due once the last sync is old enough', () => {
     expect(catchUpDue(now - CATCH_UP_AFTER_MS + 1, now)).toBe(false);
     expect(catchUpDue(now - CATCH_UP_AFTER_MS, now)).toBe(true);
+  });
+});
+
+describe('nextNightlySync', () => {
+  it('is five past the next local midnight', () => {
+    const next = new Date(nextNightlySync(new Date(2026, 11, 23, 14, 30).getTime()));
+    expect([next.getFullYear(), next.getMonth(), next.getDate(), next.getHours(), next.getMinutes()]).toEqual([2026, 11, 24, 0, 5]);
+  });
+  it('moves to the following night once this one has passed', () => {
+    const next = new Date(nextNightlySync(new Date(2026, 11, 31, 0, 6).getTime()));
+    expect([next.getFullYear(), next.getMonth(), next.getDate()]).toEqual([2027, 0, 1]);
   });
 });

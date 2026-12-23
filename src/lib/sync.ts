@@ -22,3 +22,13 @@ export function takeUnknown<T extends { id: string }>(
   const fresh = page.filter((s) => !knownIds.has(s.id));
   return { fresh, reachedKnown: fresh.length === 0 };
 }
+
+/**
+ * The next local midnight, plus a few minutes so the day has clearly turned.
+ * Built from calendar fields rather than by adding 24 h, so it stays at
+ * midnight across daylight-saving changes.
+ */
+export function nextNightlySync(now: number): number {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 5, 0, 0).getTime();
+}

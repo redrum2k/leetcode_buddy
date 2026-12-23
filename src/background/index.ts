@@ -16,7 +16,7 @@ import {
   getChatSessionByProblem,
   upsertChatSession,
 } from '@/lib/db/repos';
-import { takeUnknown } from '@/lib/sync';
+import { nextNightlySync, takeUnknown } from '@/lib/sync';
 import {
   getUserProfile,
   getSubmissionList,
@@ -795,6 +795,33 @@ addMessageListener('POPUP_OPEN_CHAT', (msg, _sender, sendResponse) => {
   })();
   return true; // keep message channel open for async sendResponse
 });
+
+// ── Nightly sync ──────────────────────────────────────────────────────────────
+// A quiet catch-up just after local midnight. Chrome keeps the alarm across
+// service-worker restarts, and fires a missed one when the browser next starts.
+// Each run sets the next one, so it stays at midnight across clock changes.
+
+const NIGHTLY_SYNC_ALARM = 'nightly-sync';
+
+function scheduleNightlySync(): void {
+  if (!chrome.alarms) return; // permission not granted yet (first reload after it was added)
+  void chrome.alarms.create(NIGHTLY_SYNC_ALARM, { when: nextNightlySync(Date.now()) });
+}
+
+if (chrome.alarms) {
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name !== NIGHTLY_SYNC_ALARM) return;
+    scheduleNightlySync();
+    void (async () => {
+      const { lastBackfill } = await getStoredPrefs();
+      // Before the first full sync there is nothing to catch up to.
+      if (lastBackfill) await runBackfill(true);
+    })();
+  });
+  void chrome.alarms.get(NIGHTLY_SYNC_ALARM).then((existing) => {
+    if (!existing) scheduleNightlySync();
+  });
+}
 
 // ── Install hook ──────────────────────────────────────────────────────────────
 

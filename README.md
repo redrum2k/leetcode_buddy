@@ -8,6 +8,7 @@ Everything stays local. Submissions are stored in IndexedDB in your browser. The
 
 - **Blink on the page.** A 56px companion in the corner of every LeetCode page. Click it (or the toolbar icon) to open the side panel. Drag it anywhere, or focus it and use the arrow keys; it remembers its place. It perks up on a new problem, celebrates Accepted, encourages after a failed submission, thinks while the tutor is answering, and dozes after five minutes without activity.
 - **Stats.** Practice streak and a 17-week calendar, the last 30 days compared with the 30 before, solved problems by difficulty and over time, study plan progress, how submissions end (Accepted, wrong answer, time limit and so on), how many failed submissions came before the first Accepted, when you practise, and languages.
+- **Review.** Problems that took you more than one try come back: unsolved ones the next day, solved ones after 3, 7, 21 and 60 days. Getting a problem Accepted again on LeetCode moves it along, so there is nothing to tick off.
 - **Weak spots.** Topics ranked by a pain score built from failed submissions (a failed Easy counts 3, Medium 2, Hard 1), with how many of the problems you tried in each topic you have solved, and similar problems to practise.
 - **Solved.** A searchable list of what you have solved.
 - **Tutor.** Chat with Blink about the problem on the page. Blink reads your current editor code with every message, knows your weak topics, your earlier attempts on this problem and your latest verdict, and asks questions rather than handing over answers. A hint button climbs a three-step ladder: a nudge, then the approach, then pseudocode. "Write it for me" is a separate, explicit action that writes a complete solution into the editor as one edit you can undo with Ctrl/Cmd+Z.
@@ -36,7 +37,7 @@ Then in Chrome:
 1. Open `chrome://extensions`.
 2. Turn on **Developer mode**.
 3. Click **Load unpacked** and choose the `dist/` folder.
-4. Sign in to leetcode.com, open any problem, and click Blink or the toolbar icon. The first sync starts on install.
+4. Sign in to leetcode.com, open any problem, and click Blink or the toolbar icon. The first sync starts on install. After that the panel catches up when you open it, and once a night just after midnight (while Chrome is running; if it was closed, on the next start).
 5. For the tutor, open Settings (the gear in the panel) and paste an Anthropic API key. It is stored in `chrome.storage.local` on this computer.
 
 For development with hot reload, run `pnpm dev` and load the project root as the unpacked extension.
@@ -67,7 +68,7 @@ Unit tests live in `src/lib/__tests__/` and cover the pure logic: pain scores, s
 |---|---|---|
 | Background service worker | `src/background/index.ts` | Sync from LeetCode's GraphQL API, message routing, Anthropic streaming, reading and writing the Monaco editor |
 | Content script | `src/content/index.ts`, `widget.ts` | Blink on the page, in a Shadow DOM, without React; problem and verdict detection |
-| Side panel | `src/popup/main.tsx` | React 18 app: Stats, Weak spots, Solved, chat, settings |
+| Side panel | `src/popup/main.tsx` | React 18 app: Stats, Review, Weak spots, Solved, chat, settings |
 
 - `src/companion/` holds Blink: `art.ts` (SVG and motion) and `mood.ts` (a pure reducer from real events to moods), shared by the page widget and the panel.
 - `src/lib/stats/activity.ts` and `src/lib/scoring/` hold the statistics as pure functions.
@@ -81,4 +82,4 @@ How a submission flows: `webRequest` sees LeetCode's check request finish, the c
 
 - Sync is throttled on purpose: 300 ms between submission pages and 100 ms per 5 problem lookups.
 - The font (Nunito) is bundled with the extension; nothing is loaded from a CDN.
-- Permissions: `storage`, `webRequest`, `scripting`, `sidePanel`, `windows`, and host access to `leetcode.com` and `api.anthropic.com`.
+- Permissions: `storage`, `webRequest`, `scripting`, `sidePanel`, `windows`, `alarms` (the nightly sync), and host access to `leetcode.com` and `api.anthropic.com`.

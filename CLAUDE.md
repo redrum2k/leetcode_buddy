@@ -28,7 +28,7 @@ This is a Chrome Extension (Manifest V3) with three execution contexts:
 |---|---|---|
 | Background SW | `src/background/index.ts` | Single file — all message routing, backfill, AI streaming, Monaco read/write |
 | Content script | `src/content/index.ts` + `widget.ts` | Blink the companion in a Shadow DOM, **no React**; detects URL/plan changes, reads verdicts |
-| Side panel | `src/popup/main.tsx` | React 18 app (Chrome Side Panel; the folder is still called `popup`): tabs Stats / Weak spots / Solved, chat view, settings |
+| Side panel | `src/popup/main.tsx` | React 18 app (Chrome Side Panel; the folder is still called `popup`): tabs Stats / Review / Weak spots / Solved, chat view, settings |
 
 There is no separate chat window any more; chat lives in the side panel (`src/popup/components/ChatView.tsx`).
 
@@ -45,6 +45,7 @@ There is no separate chat window any more; chat lives in the side panel (`src/po
 **Data flow:**
 1. On install → background calls `runBackfill()`: walks all submission pages, then fetches `questionData` metadata for each unique slug and merges into full `Submission` records
    When the panel opens more than 10 minutes after the last sync it asks for a quiet catch-up (`POPUP_TRIGGER_BACKFILL` with `catchUp: true`): newest pages only, stopping at the first page with nothing new (`src/lib/sync.ts`). Same throttling.
+   A `chrome.alarms` alarm (`nightly-sync`) runs the same catch-up just after local midnight and sets the next one each time it fires.
 2. `webRequest.onCompleted` watches `/submissions/detail/*/check/` → notifies content script → content script fetches the same check URL to read the verdict, shows it on Blink, and sends `CONTENT_SUBMISSION_DETECTED` (with `result`) → background stores the submission, remembers `latestVerdict`, and sends `BG_COMPANION_EVENT` to the panel
 3. Content script sends `CONTENT_PROBLEM_CONTEXT` with the problem title, statement, tags, and current editor code whenever the user visits a problem page
 
@@ -64,6 +65,8 @@ There is no separate chat window any more; chat lives in the side panel (`src/po
 - `src/lib/ai/copilotPrompt.ts` — write-code prompt; `extractCodeBlock` pulls the file out of the reply
 - `src/lib/ai/learnerContext.ts` — hint ladder levels and the learner/attempt/verdict text given to the tutor
 - `src/lib/stats/activity.ts` — pure activity stats: streaks, calendar, solved over time, attempts before Accepted, verdicts, languages, topic progress, trend, practice times
+- `src/lib/review/queue.ts` — `computeReviewQueue()`: the Review tab. Derived from submissions only (no stored state): failed problems return the next day, solved ones after 3/7/21/60 days, re-solving moves them along
+- `src/lib/sync.ts` — catch-up sync helpers and the nightly sync time
 - `src/lib/scoring/problemAreas.ts` — `computeProblemAreas()`: aggregates failed submissions by topic tag with difficulty-weighted pain scores (Easy=3, Medium=2, Hard=1)
 - `src/lib/scoring/similarProblems.ts` — `getSimilarProblems()`: identifies unsolved/failed problems similar to a given slug
 - `src/lib/studyPlans/data.ts` — hardcoded problem slug lists for study plans (used for instant progress calculation without a network request)
