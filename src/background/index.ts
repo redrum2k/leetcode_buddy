@@ -16,6 +16,7 @@ import {
   getChatSessionByProblem,
   upsertChatSession,
 } from '@/lib/db/repos';
+import { takeUnknown } from '@/lib/sync';
 import {
   getUserProfile,
   getSubmissionList,
@@ -113,9 +114,18 @@ async function broadcast(msg: BgBackfillProgressMsg): Promise<void> {
   chrome.runtime.sendMessage(msg).catch(() => {});
 }
 
-async function runBackfill(): Promise<void> {
-  await storePrefs({ backfillInProgress: true });
+let syncRunning = false;
+
+// A full sync walks every page and shows progress. A catch-up walks only the
+// newest pages, stops at the first one with nothing new, and stays quiet.
+async function runBackfill(catchUp = false): Promise<void> {
+  if (syncRunning) return;
+  syncRunning = true;
+  if (!catchUp) await storePrefs({ backfillInProgress: true });
   try {
+    const knownIds = catchUp
+      ? new Set((await getAllSubmissions()).map((s) => s.id))
+      : new Set<string>();
     const { username } = await getUserProfile();
     await storePrefs({ username });
 
@@ -129,15 +139,23 @@ async function runBackfill(): Promise<void> {
     const partialSubs: Omit<Submission, 'difficulty' | 'topicTags' | 'problemId'>[] = [];
 
     while (hasNext) {
-      await broadcast({
-        type: 'BG_BACKFILL_PROGRESS',
-        fetched: partialSubs.length,
-        total: null,
-        phase: 'submissions',
-      });
+      if (!catchUp) {
+        await broadcast({
+          type: 'BG_BACKFILL_PROGRESS',
+          fetched: partialSubs.length,
+          total: null,
+          phase: 'submissions',
+        });
+      }
       const page = await getSubmissionList(offset, PAGE_SIZE);
       if (page.submissions.length === 0) break;
-      partialSubs.push(...page.submissions);
+      if (catchUp) {
+        const { fresh, reachedKnown } = takeUnknown(page.submissions, knownIds);
+        partialSubs.push(...fresh);
+        if (reachedKnown) break;
+      } else {
+        partialSubs.push(...page.submissions);
+      }
       hasNext = page.hasNext;
       offset += page.submissions.length; // advance by actual count, not PAGE_SIZE
       await new Promise<void>((r) => setTimeout(r, 300));
@@ -151,12 +169,14 @@ async function runBackfill(): Promise<void> {
     >();
     let fetched = 0;
 
-    await broadcast({
-      type: 'BG_BACKFILL_PROGRESS',
-      fetched: 0,
-      total: uniqueSlugs.length,
-      phase: 'problems',
-    });
+    if (!catchUp) {
+      await broadcast({
+        type: 'BG_BACKFILL_PROGRESS',
+        fetched: 0,
+        total: uniqueSlugs.length,
+        phase: 'problems',
+      });
+    }
 
     for (const slug of uniqueSlugs) {
       try {
@@ -172,12 +192,14 @@ async function runBackfill(): Promise<void> {
       }
       fetched++;
       if (fetched % 5 === 0) {
-        await broadcast({
-          type: 'BG_BACKFILL_PROGRESS',
-          fetched,
-          total: uniqueSlugs.length,
-          phase: 'problems',
-        });
+        if (!catchUp) {
+          await broadcast({
+            type: 'BG_BACKFILL_PROGRESS',
+            fetched,
+            total: uniqueSlugs.length,
+            phase: 'problems',
+          });
+        }
         await new Promise<void>((r) => setTimeout(r, 100));
       }
     }
@@ -195,13 +217,18 @@ async function runBackfill(): Promise<void> {
     await upsertSubmissions(fullSubs);
 
     await storePrefs({ lastBackfill: Date.now(), backfillInProgress: false });
-    await broadcast({
-      type: 'BG_BACKFILL_PROGRESS',
-      fetched: fullSubs.length,
-      total: fullSubs.length,
-      phase: 'done',
-    });
+    // A catch-up that found nothing has nothing to redraw.
+    if (!catchUp || fullSubs.length > 0) {
+      await broadcast({
+        type: 'BG_BACKFILL_PROGRESS',
+        fetched: fullSubs.length,
+        total: fullSubs.length,
+        phase: 'done',
+      });
+    }
   } catch (err) {
+    // A failed catch-up (signed out, offline) stays quiet; "Sync now" reports errors.
+    if (catchUp) return;
     await storePrefs({ backfillInProgress: false });
     await broadcast({
       type: 'BG_BACKFILL_PROGRESS',
@@ -210,6 +237,8 @@ async function runBackfill(): Promise<void> {
       phase: 'error',
       error: err instanceof Error ? err.message : String(err),
     });
+  } finally {
+    syncRunning = false;
   }
 }
 
@@ -687,8 +716,8 @@ addMessageListener('CONTENT_OPEN_POPUP', (_msg, sender) => {
   }
 });
 
-addMessageListener('POPUP_TRIGGER_BACKFILL', () => {
-  void runBackfill();
+addMessageListener('POPUP_TRIGGER_BACKFILL', (msg) => {
+  void runBackfill(msg.catchUp === true);
 });
 
 addMessageListener('POPUP_GET_STATUS', (_msg, _sender, sendResponse) => {

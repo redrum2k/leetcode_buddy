@@ -32,6 +32,8 @@ export interface ContentProblemContextMsg {
 
 export interface PopupTriggerBackfillMsg {
   type: 'POPUP_TRIGGER_BACKFILL';
+  /** Fetch only what is newer than the stored submissions, without the progress screen. */
+  catchUp?: boolean;
 }
 
 export interface PopupGetStatusMsg {

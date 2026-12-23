@@ -44,6 +44,7 @@ There is no separate chat window any more; chat lives in the side panel (`src/po
 
 **Data flow:**
 1. On install → background calls `runBackfill()`: walks all submission pages, then fetches `questionData` metadata for each unique slug and merges into full `Submission` records
+   When the panel opens more than 10 minutes after the last sync it asks for a quiet catch-up (`POPUP_TRIGGER_BACKFILL` with `catchUp: true`): newest pages only, stopping at the first page with nothing new (`src/lib/sync.ts`). Same throttling.
 2. `webRequest.onCompleted` watches `/submissions/detail/*/check/` → notifies content script → content script fetches the same check URL to read the verdict, shows it on Blink, and sends `CONTENT_SUBMISSION_DETECTED` (with `result`) → background stores the submission, remembers `latestVerdict`, and sends `BG_COMPANION_EVENT` to the panel
 3. Content script sends `CONTENT_PROBLEM_CONTEXT` with the problem title, statement, tags, and current editor code whenever the user visits a problem page
 

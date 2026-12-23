@@ -170,7 +170,7 @@ export function installMockChrome(opts: MockOptions): { emit: (msg: AppMessage) 
       case 'POPUP_GET_CONTEXT':
         return { type: 'BG_CONTEXT', context: opts.scenario === 'no-problem' ? null : CONTEXT };
       case 'POPUP_TRIGGER_BACKFILL':
-        void fakeSync();
+        if (!msg.catchUp) void fakeSync(); // a catch-up is silent
         return undefined;
       case 'POPUP_OPEN_CHAT': {
         const ctx = opts.scenario === 'no-problem' ? null : CONTEXT;

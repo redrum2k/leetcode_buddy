@@ -6,6 +6,7 @@ import { ProgressBar } from './ProgressBar';
 import { BackfillProgress } from './BackfillProgress';
 import { ModuleSelector } from './ModuleSelector';
 import { Calendar, StackBar, BarList, AttemptColumns, HourColumns, Columns, SolvedLine } from './charts';
+import { catchUpDue } from '@/lib/sync';
 import { Count, EmptyState, Section, Skeleton, useDataVersion, tint } from '../ui';
 import { nextDayStart, type PeriodSummary } from '@/lib/stats/activity';
 import type { SubmissionStatus } from '@/types';
@@ -63,6 +64,9 @@ export function StatsTab() {
     if (!prefsLoaded) return;
     if (prefs.lastBackfill === null && !prefs.backfillInProgress) {
       void sendMessage({ type: 'POPUP_TRIGGER_BACKFILL' });
+    } else if (catchUpDue(prefs.lastBackfill, Date.now()) && !prefs.backfillInProgress) {
+      // Picks up anything submitted where the extension was not watching.
+      void sendMessage({ type: 'POPUP_TRIGGER_BACKFILL', catchUp: true });
     }
   }, [prefsLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
