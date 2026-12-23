@@ -83,3 +83,14 @@ describe('computeProblemAreas', () => {
     expect(result.map((r) => r.topic)).toEqual(['array', 'dp', 'graph']);
   });
 });
+
+describe('computeProblemAreas fail rate', () => {
+  const mk = (id: string, status: Submission['status']): Submission => ({
+    id, problemSlug: `p${id}`, problemId: 1, title: id, difficulty: 'Medium',
+    topicTags: ['graph'], status, language: 'python3', timestamp: 1,
+  });
+  it('is the share of the topic’s submissions that failed', () => {
+    const [area] = computeProblemAreas([mk('1', 'Wrong Answer'), mk('2', 'Accepted'), mk('3', 'Accepted'), mk('4', 'Time Limit Exceeded')]);
+    expect(area).toMatchObject({ topic: 'graph', totalSubmissions: 4, failRate: 0.5 });
+  });
+});

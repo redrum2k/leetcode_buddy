@@ -13,12 +13,22 @@ import type { SubmissionStatus } from '@/types';
 
 function Delta({ now, before, unit = '', higherIsBetter = true }: { now: number; before: number; unit?: string; higherIsBetter?: boolean }) {
   const d = Math.round(now - before);
-  if (d === 0) return <span className="text-theme-muted">same as before</span>;
+  if (d === 0) return <NoDelta label="no change" />;
   const good = d > 0 === higherIsBetter;
   return (
     <span className={good ? 'text-theme-good' : 'text-theme-bad'}>
-      <span aria-hidden="true">{d > 0 ? '▲' : '▼'}</span> {d > 0 ? 'up' : 'down'} {Math.abs(d)}
-      {unit && ` ${unit}${Math.abs(d) === 1 ? '' : 's'}`}
+      <span aria-hidden="true">{d > 0 ? '▲' : '▼'}</span>
+      <span className="sr-only">{d > 0 ? 'up' : 'down'}</span> {Math.abs(d)}
+      {unit && ` ${unit}`}
+    </span>
+  );
+}
+
+function NoDelta({ label }: { label: string }) {
+  return (
+    <span className="text-theme-muted">
+      <span aria-hidden="true">–</span>
+      <span className="sr-only">{label}</span>
     </span>
   );
 }
@@ -137,9 +147,9 @@ export function StatsTab() {
       >
         <Calendar days={stats.calendar} />
         <p className="text-xs text-theme-muted m-0">
-          A day counts when you submit anything, accepted or not. Days follow LeetCode's clock: a new day
-          starts at {resetTime} your time.
-          {streaks.current > 0 && !streaks.practisedToday && ` Submit before ${resetTime} to keep it going.`}
+          {streaks.current > 0 && !streaks.practisedToday
+            ? `Submit before ${resetTime} to keep the streak.`
+            : `Any submission counts. New day at ${resetTime}.`}
         </p>
       </Section>
 
@@ -153,9 +163,9 @@ export function StatsTab() {
           </TrendFigure>
           <TrendFigure label="Accepted" value={pct(trend.current)} suffix="%">
             {trend.current.acceptanceRate === null || trend.previous.acceptanceRate === null ? (
-              <span className="text-theme-muted">nothing to compare</span>
+              <NoDelta label="nothing to compare" />
             ) : (
-              <Delta now={pct(trend.current)} before={pct(trend.previous)} unit="pt" />
+              <Delta now={pct(trend.current)} before={pct(trend.previous)} unit="pp" />
             )}
           </TrendFigure>
         </dl>
@@ -206,8 +216,7 @@ export function StatsTab() {
         <Section index={5} title="Before the first Accepted">
           <AttemptColumns attempts={attempts} />
           <p className="text-xs text-theme-muted m-0">
-            {Math.round(attempts.firstTryRate * 100)}% of solved problems went through on the first
-            submission. Counts submissions only; Run clicks aren't recorded.
+            {Math.round(attempts.firstTryRate * 100)}% solved on the first submission.
           </p>
         </Section>
       )}

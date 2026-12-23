@@ -23,7 +23,8 @@ const URGENCY_COLOR: Record<Urgency, string> = {
 function dueText(daysOverdue: number, short = false): string {
   if (daysOverdue === 0) return short ? 'Today' : 'Due today';
   if (daysOverdue > 0) return short ? `${daysOverdue}d late` : `${daysOverdue} ${daysOverdue === 1 ? 'day' : 'days'} late`;
-  return daysOverdue === -1 ? 'Tomorrow' : `In ${-daysOverdue} days`;
+  if (daysOverdue === -1) return 'Tomorrow';
+  return short ? `in ${-daysOverdue}d` : `In ${-daysOverdue} days`;
 }
 
 function kindText(item: ReviewItem): string {
@@ -67,6 +68,26 @@ function Fails({ count }: { count: number }) {
   );
 }
 
+/** One compact row: urgency edge, title, fail count, when. Opens the problem. */
+function QueueRow({ item, onOpen }: { item: ReviewItem; onOpen: (item: ReviewItem) => void }) {
+  const color = item.daysOverdue < 0 ? 'var(--color-muted)' : URGENCY_COLOR[urgencyOf(item.daysOverdue)];
+  return (
+    <li className="border-b border-theme-border last:border-0">
+      <button
+        onClick={() => onOpen(item)}
+        className="w-full flex items-center gap-2.5 pl-0 pr-3 py-2 text-left hover:bg-theme-elevated transition-colors"
+      >
+        <span aria-hidden="true" className="self-stretch w-1 rounded-r" style={{ backgroundColor: color }} />
+        <span className="flex-1 min-w-0 text-sm font-semibold truncate">{item.title}</span>
+        <Fails count={item.failedAttempts} />
+        <span className="w-16 text-right text-xs font-bold tabular-nums whitespace-nowrap" style={{ color }}>
+          {dueText(item.daysOverdue, true)}
+        </span>
+      </button>
+    </li>
+  );
+}
+
 type Check =
   | { state: 'idle' }
   | { state: 'checking' }
@@ -80,6 +101,7 @@ export function ReviewTab() {
   const [check, setCheck] = useState<Check>({ state: 'idle' });
   const [done, setDone] = useState<string | null>(null);
   const [shown, setShown] = useState(PAGE_SIZE);
+  const [shownLater, setShownLater] = useState(PAGE_SIZE);
   const version = useDataVersion();
 
   const load = useCallback(async (): Promise<ReviewQueue> => {
@@ -217,26 +239,7 @@ export function ReviewTab() {
           <h2 className="section-title">Also due</h2>
           <ul className="card overflow-hidden">
             {rest.slice(0, shown).map((item) => (
-              <li key={item.slug} className="border-b border-theme-border last:border-0">
-                <button
-                  onClick={() => open(item)}
-                  className="w-full flex items-center gap-2.5 pl-0 pr-3 py-2 text-left hover:bg-theme-elevated transition-colors"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="self-stretch w-1 rounded-r"
-                    style={{ backgroundColor: URGENCY_COLOR[urgencyOf(item.daysOverdue)] }}
-                  />
-                  <span className="flex-1 min-w-0 text-sm font-semibold truncate">{item.title}</span>
-                  <Fails count={item.failedAttempts} />
-                  <span
-                    className="w-14 text-right text-xs font-bold tabular-nums whitespace-nowrap"
-                    style={{ color: URGENCY_COLOR[urgencyOf(item.daysOverdue)] }}
-                  >
-                    {dueText(item.daysOverdue, true)}
-                  </span>
-                </button>
-              </li>
+              <QueueRow key={item.slug} item={item} onOpen={open} />
             ))}
           </ul>
           {rest.length > shown && (
@@ -251,18 +254,23 @@ export function ReviewTab() {
       )}
 
       {upcoming.length > 0 && (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-theme-muted font-semibold py-1 rounded">
+        <details>
+          <summary className="cursor-pointer text-sm text-theme-muted font-semibold py-1 rounded">
             {upcoming.length} coming up, next {dueText(upcoming[0].daysOverdue).toLowerCase()}
           </summary>
-          <ul className="mt-1.5 flex flex-col">
-            {upcoming.slice(0, PAGE_SIZE).map((item) => (
-              <li key={item.slug} className="flex items-center justify-between gap-3 py-1 text-theme-muted">
-                <span className="truncate">{item.title}</span>
-                <span className="text-xs tabular-nums whitespace-nowrap">{dueText(item.daysOverdue)}</span>
-              </li>
+          <ul className="card overflow-hidden mt-1.5">
+            {upcoming.slice(0, shownLater).map((item) => (
+              <QueueRow key={item.slug} item={item} onOpen={(i) => void goToProblem(i.slug)} />
             ))}
           </ul>
+          {upcoming.length > shownLater && (
+            <button
+              onClick={() => setShownLater((n) => n + PAGE_SIZE)}
+              className="mt-1.5 text-xs font-bold text-theme-accent-ink px-2 py-1 rounded hover:bg-theme-elevated transition-colors"
+            >
+              Show {Math.min(PAGE_SIZE, upcoming.length - shownLater)} more
+            </button>
+          )}
         </details>
       )}
 
@@ -271,8 +279,7 @@ export function ReviewTab() {
           How this works{learned > 0 ? ` · ${learned} learned` : ''}
         </summary>
         <p className="mt-1 leading-relaxed">
-          A problem lands here once a submission fails. Unsolved ones return the next day; solved ones after{' '}
-          {REVIEW_INTERVALS_DAYS.join(', ')} days. Solve it again on LeetCode, then press Solved.
+          Failed problems return the next day; solved ones after {REVIEW_INTERVALS_DAYS.join(', ')} days.
         </p>
       </details>
     </div>

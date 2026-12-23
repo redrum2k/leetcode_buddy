@@ -107,6 +107,9 @@ function TopicRow({ area, progress, index, allSubmissions, isExpanded, onToggle 
     })();
   }, [isExpanded, loaded, area, allSubmissions]);
 
+  const failPct = Math.round(area.failRate * 100);
+  const failColor = failPct >= 60 ? 'var(--color-bad)' : failPct >= 35 ? 'var(--color-warn)' : 'var(--color-lit)';
+
   const visibleRevisit = showMoreRevisit ? revisit : revisit.slice(0, CAP);
   const visiblePractice = showMorePractice ? practice : practice.slice(0, CAP);
 
@@ -127,19 +130,31 @@ function TopicRow({ area, progress, index, allSubmissions, isExpanded, onToggle 
           <p className="text-sm font-extrabold capitalize leading-tight m-0 truncate">
             {area.topic.replace(/-/g, ' ')}
           </p>
-          {progress && (
-            <>
-              <div className="h-1.5 rounded-full bg-theme-elevated overflow-hidden mt-1.5" aria-hidden="true">
-                <div
-                  className="h-full rounded-full grow-x"
-                  style={{ width: `${(progress.solved / Math.max(1, progress.attempted)) * 100}%`, background: 'var(--color-lit)' }}
-                />
-              </div>
-              <p className="text-2xs text-theme-muted mt-1 m-0">
-                Solved {progress.solved} of {progress.attempted} tried, {area.uniqueProblemsFailed} with a failed submission
-              </p>
-            </>
-          )}
+          <div className="flex items-center gap-2 mt-1.5">
+            <div
+              className="flex-1 h-1.5 rounded-full bg-theme-elevated overflow-hidden"
+              role="img"
+              aria-label={`${failPct}% of submissions failed`}
+              title="Share of your submissions in this topic that failed"
+            >
+              <div className="h-full rounded-full grow-x" style={{ width: `${failPct}%`, background: failColor }} />
+            </div>
+            <span className="w-14 text-right text-2xs font-bold tabular-nums whitespace-nowrap" style={{ color: failColor }} aria-hidden="true">
+              {failPct}% fail
+            </span>
+          </div>
+          <p className="flex items-center gap-3 text-2xs font-bold tabular-nums mt-1 m-0">
+            {progress && (
+              <span style={{ color: 'var(--color-good)' }} title="Problems solved, of those you tried">
+                <span aria-hidden="true">✓ {progress.solved}/{progress.attempted}</span>
+                <span className="sr-only">solved {progress.solved} of {progress.attempted} tried</span>
+              </span>
+            )}
+            <span style={{ color: 'var(--color-bad)' }} title="Failed submissions">
+              <span aria-hidden="true">✕ {area.failedSubmissions.length}</span>
+              <span className="sr-only">{area.failedSubmissions.length} failed submissions</span>
+            </span>
+          </p>
         </div>
         <svg
           className={`w-4 h-4 text-theme-muted transition-transform duration-200 shrink-0 ${isExpanded ? 'rotate-180' : ''}`}
@@ -283,9 +298,7 @@ export function ProblemAreasTab() {
   return (
     <div className="flex flex-col">
       <p className="px-4 pt-2 pb-2 text-xs text-theme-muted m-0 leading-relaxed">
-        Topics where submissions fail most, hardest-hitting first. The number is a pain score:
-        a failed Easy counts 3, Medium 2, Hard 1. The bar is how many of the problems you tried
-        in that topic you have solved.
+        Ranked by pain score: a failed Easy counts 3, Medium 2, Hard 1.
       </p>
       {areas.map((area, i) => (
         <TopicRow
