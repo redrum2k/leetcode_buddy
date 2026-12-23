@@ -37,10 +37,12 @@ function TrendFigure({ label, value, suffix, children }: { label: string; value:
   return (
     <div className="flex flex-col gap-0.5 min-w-0">
       <dt className="text-xs text-theme-muted">{label}</dt>
-      <dd className="m-0 text-2xl font-black leading-none tracking-tight">
-        <Count value={value} suffix={suffix} />
+      <dd className="m-0 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        <span className="text-2xl font-black leading-none tracking-tight">
+          <Count value={value} suffix={suffix} />
+        </span>
+        <span className="text-xs font-bold whitespace-nowrap">{children}</span>
       </dd>
-      <dd className="m-0 text-2xs font-bold">{children}</dd>
     </div>
   );
 }
