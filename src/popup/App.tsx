@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
 import { StatsTab } from './components/StatsTab';
 import { ProblemAreasTab } from './components/ProblemAreasTab';
 import { SolvedTab } from './components/SolvedTab';
+import { ReviewTab } from './components/ReviewTab';
 import { ChatBar } from './components/ChatBar';
 import { ChatView } from './components/ChatView';
 import { SettingsPanel } from './components/SettingsPanel';
@@ -11,12 +12,14 @@ import { useCompanion } from './hooks/useCompanion';
 import { Blink, useDataVersion } from './ui';
 import { getAllSubmissions } from '@/lib/db/repos';
 import { computeStreaks, type Streaks } from '@/lib/stats/activity';
+import { computeReviewQueue } from '@/lib/review/queue';
 
-const TABS = ['stats', 'areas', 'solved'] as const;
+const TABS = ['stats', 'review', 'areas', 'solved'] as const;
 type Tab = (typeof TABS)[number];
 
 const TAB_LABELS: Record<Tab, string> = {
   stats: 'Stats',
+  review: 'Review',
   areas: 'Weak spots',
   solved: 'Solved',
 };
@@ -58,8 +61,24 @@ export function App() {
   const [loaded, setLoaded] = useState(false);
   const [streaks, setStreaks] = useState<Streaks | null>(null);
   const [hasData, setHasData] = useState(false);
+  const [dueCount, setDueCount] = useState(0);
   const direction = useRef(1);
-  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ stats: null, areas: null, solved: null });
+  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ stats: null, review: null, areas: null, solved: null });
+
+  // The highlight follows the active tab's own size, since labels differ in width.
+  const [pill, setPill] = useState({ left: 0, width: 0 });
+  const measurePill = useCallback(() => {
+    const el = tabRefs.current[activeTab];
+    if (el) setPill({ left: el.offsetLeft, width: el.offsetWidth });
+  }, [activeTab]);
+  useLayoutEffect(() => {
+    measurePill();
+    const list = tabRefs.current[activeTab]?.parentElement;
+    if (!list) return;
+    const observer = new ResizeObserver(measurePill);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [measurePill, dueCount, loaded, settingsOpen, chatSessionId, prefs.fontSize]);
 
   // Restore last view on mount
   useEffect(() => {
@@ -76,6 +95,7 @@ export function App() {
       .then((subs) => {
         setHasData(subs.length > 0);
         setStreaks(computeStreaks(subs, Date.now()));
+        setDueCount(computeReviewQueue(subs, Date.now()).due.length);
       })
       .catch(() => setStreaks({ current: 0, longest: 0, practisedToday: false }));
   }, [version]);
@@ -108,7 +128,6 @@ export function App() {
   if (!loaded) return <div className="w-full h-screen bg-theme-base" />;
 
   const said = line || restingLine(streaks, hasData);
-  const activeIndex = TABS.indexOf(activeTab);
 
   return (
     <div className="w-full h-screen flex flex-col bg-theme-base text-theme-text font-sans overflow-hidden">
@@ -154,12 +173,12 @@ export function App() {
               role="tablist"
               aria-label="Views"
               onKeyDown={handleTabKey}
-              className="relative grid grid-cols-3 p-1 rounded-xl bg-theme-surface border border-theme-border"
+              className="relative flex p-1 rounded-xl bg-theme-surface border border-theme-border"
             >
               <span
                 aria-hidden="true"
-                className="absolute top-1 bottom-1 left-1 rounded-lg bg-theme-elevated border border-theme-border transition-transform duration-200 ease-out"
-                style={{ width: 'calc((100% - 0.5rem) / 3)', transform: `translateX(${activeIndex * 100}%)` }}
+                className="absolute top-1 bottom-1 left-0 rounded-lg bg-theme-elevated border border-theme-border transition-[transform,width] duration-200 ease-out"
+                style={{ width: pill.width, transform: `translateX(${pill.left}px)` }}
               />
               {TABS.map((tab) => (
                 <button
@@ -171,11 +190,17 @@ export function App() {
                   aria-controls="tabpanel"
                   tabIndex={activeTab === tab ? 0 : -1}
                   onClick={() => handleTabChange(tab)}
-                  className={`relative py-1.5 text-sm rounded-lg transition-colors ${
+                  className={`relative flex-auto px-1 py-1.5 text-sm whitespace-nowrap rounded-lg transition-colors ${
                     activeTab === tab ? 'font-extrabold text-theme-text' : 'font-semibold text-theme-muted hover:text-theme-text'
                   }`}
                 >
                   {TAB_LABELS[tab]}
+                  {tab === 'review' && dueCount > 0 && (
+                    <span className="ml-1 text-2xs font-extrabold text-theme-accent-ink tabular-nums">
+                      {dueCount > 99 ? '99+' : dueCount}
+                      <span className="sr-only"> due</span>
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -190,6 +215,7 @@ export function App() {
             style={{ ['--dir' as string]: direction.current }}
           >
             {activeTab === 'stats' && <StatsTab />}
+            {activeTab === 'review' && <ReviewTab />}
             {activeTab === 'areas' && <ProblemAreasTab />}
             {activeTab === 'solved' && <SolvedTab />}
           </div>
