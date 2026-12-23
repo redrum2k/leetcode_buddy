@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { usePrefs } from '../hooks/usePrefs';
 import type { ThemePreference, FontSize } from '@/types';
 import { MODELS, DEFAULT_MODEL, resolveModel } from '@/lib/ai/models';
+import { getAllProblems, getAllSubmissions } from '@/lib/db/repos';
+import { buildExport, exportFileName } from '@/lib/exportData';
 
 
 interface SettingsPanelProps {
@@ -13,6 +15,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState(DEFAULT_MODEL);
   const [saved, setSaved] = useState(false);
+  const [exported, setExported] = useState(false);
 
   useEffect(() => {
     chrome.storage.local
@@ -27,6 +30,20 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
     await chrome.storage.local.set({ anthropicApiKey: apiKey, selectedModel: model });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
+  };
+
+  // Saves a file through the browser's own download; nothing is sent anywhere.
+  const handleExport = async () => {
+    const now = Date.now();
+    const data = buildExport(await getAllSubmissions(), await getAllProblems(), now);
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = exportFileName(now);
+    link.click();
+    URL.revokeObjectURL(url);
+    setExported(true);
+    setTimeout(() => setExported(false), 2500);
   };
 
   return (
@@ -158,6 +175,16 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
           </code>{' '}
           in the extension source to change how Blink tutors. Rebuild after editing.
         </p>
+      </div>
+
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-theme-text">Your data</p>
+          <p className="text-2xs text-theme-muted">Submissions and problems as a JSON file. No key, no chats.</p>
+        </div>
+        <button className="btn shrink-0" onClick={() => void handleExport()}>
+          {exported ? 'Downloaded' : 'Export data'}
+        </button>
       </div>
 
       <button
