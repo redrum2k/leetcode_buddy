@@ -2,6 +2,7 @@ import { mountCompanion } from './widget';
 import { sendMessage } from '@/lib/messaging';
 import type { AppMessage } from '@/lib/messaging';
 import { normaliseStatus } from '@/lib/status';
+import { buildProblemContext } from '@/lib/problemPage';
 import type { Difficulty, ProblemContext, SubmissionResult } from '@/types';
 
 const companion = mountCompanion({
@@ -45,30 +46,24 @@ function reportUrl(url: string): void {
 
 // ── Problem context extraction ────────────────────────────────────────────────
 
-function extractDifficulty(): Difficulty {
+function extractDifficulty(): Difficulty | null {
   const el =
     (document.querySelector('[class*="difficulty-"]') as HTMLElement | null) ??
     (document.querySelector(
       '.text-difficulty-easy, .text-difficulty-medium, .text-difficulty-hard',
     ) as HTMLElement | null);
   const text = el?.textContent?.trim() ?? '';
-  if (text === 'Easy') return 'Easy';
-  if (text === 'Hard') return 'Hard';
-  return 'Medium';
+  if (text === 'Easy' || text === 'Medium' || text === 'Hard') return text;
+  return null;
 }
 
-function extractTitle(slug: string): string {
-  const titleEl =
-    (document.querySelector('[data-track-load="description_content"]')
-      ?.previousElementSibling as HTMLElement | null) ??
-    (document.querySelector('.text-title-large') as HTMLElement | null);
-  const fromEl = titleEl?.textContent?.trim();
-  if (fromEl) return fromEl;
-
-  const titleMatch = document.title.match(/^(.+?)\s+-\s+LeetCode/);
-  if (titleMatch) return titleMatch[1].trim();
-
-  return slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+// Only the Description tab's heading, which links to the problem itself.
+// Solution posts and other tabs have no such heading.
+function extractHeadingTitle(slug: string): string | null {
+  const link = document.querySelector(
+    `.text-title-large a[href^="/problems/${CSS.escape(slug)}/"]`,
+  ) as HTMLElement | null;
+  return link?.textContent?.trim() || null;
 }
 
 function extractStatement(): string {
@@ -94,17 +89,32 @@ function extractCurrentCode(): string | undefined {
   return editorEl?.textContent?.trim() || undefined;
 }
 
-function sendProblemContext(slug: string, announce: boolean): void {
-  const context: ProblemContext = {
-    slug,
-    title: extractTitle(slug),
-    difficulty: extractDifficulty(),
-    statement: extractStatement(),
-    topicTags: extractTopicTags(),
-    currentCode: extractCurrentCode(),
-  };
+// The last context read once the page had settled. Tabs that do not show the
+// description (Solutions, Editorial, Submissions) reuse its details.
+let lastContext: ProblemContext | null = null;
+let announcedSlug: string | null = null;
+
+function sendProblemContext(slug: string, settled: boolean): void {
+  const context = buildProblemContext(
+    {
+      slug,
+      headingTitle: extractHeadingTitle(slug),
+      documentTitle: document.title,
+      difficulty: extractDifficulty(),
+      statement: extractStatement(),
+      topicTags: extractTopicTags(),
+      currentCode: extractCurrentCode(),
+    },
+    lastContext,
+  );
   sendMessage({ type: 'CONTENT_PROBLEM_CONTEXT', context }).catch(console.error);
-  if (announce) companion.dispatch({ type: 'problem', slug, title: context.title });
+  if (!settled) return;
+  lastContext = context;
+  // Switching tabs inside the same problem is not a new problem.
+  if (announcedSlug !== slug) {
+    announcedSlug = slug;
+    companion.dispatch({ type: 'problem', slug, title: context.title });
+  }
 }
 
 function maybeSendContext(url: string): void {
