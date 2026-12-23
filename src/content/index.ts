@@ -149,13 +149,13 @@ window.addEventListener('popstate', onUrlMaybeChanged);
 // ── Submission verdicts ───────────────────────────────────────────────────────
 // The background only sees that a poll of the check endpoint completed, not its
 // body, and LeetCode gives the finished result at that URL to the page once. So
-// each completed poll prompts one read of the submission's details (a different
-// URL, so this never triggers itself), until the submission has been judged.
+// the first completed poll starts a bounded watch of the submission's details
+// (a different URL, so this never triggers itself) until it has been judged.
 
 const reported = new Set<string>();
 const inFlight = new Set<string>();
-const reads = new Map<string, number>();
-const MAX_READS = 60;
+const VERDICT_READ_EVERY_MS = 1500;
+const VERDICT_MAX_READS = 40; // about a minute; a slower judge is picked up by the next sync
 
 async function fetchVerdict(submissionId: string, slug: string): Promise<SubmissionResult | null> {
   const res = await fetch('/graphql', {
@@ -173,19 +173,14 @@ async function readVerdict(submissionId: string): Promise<void> {
   if (reported.has(submissionId) || inFlight.has(submissionId)) return;
   const slug = extractProblemSlug(location.href);
   if (!slug) return;
-  const count = (reads.get(submissionId) ?? 0) + 1;
-  if (count > MAX_READS) return;
-  reads.set(submissionId, count);
   inFlight.add(submissionId);
   try {
-    let result = await fetchVerdict(submissionId, slug);
-    if (!result) {
-      // The poll that prompted this may have been the last one; look once more shortly after.
-      await new Promise((r) => setTimeout(r, 1200));
-      if (reported.has(submissionId)) return;
-      result = await fetchVerdict(submissionId, slug);
+    let result: SubmissionResult | null = null;
+    for (let read = 0; read < VERDICT_MAX_READS && !result; read++) {
+      if (read > 0) await new Promise((r) => setTimeout(r, VERDICT_READ_EVERY_MS));
+      result = await fetchVerdict(submissionId, slug).catch(() => null);
     }
-    if (!result) return; // still judging; the next poll prompts another read
+    if (!result) return;
     reported.add(submissionId);
     companion.dispatch({ type: 'verdict', status: result.status, passed: result.passed, total: result.total });
     sendMessage({

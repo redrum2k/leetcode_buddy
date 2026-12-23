@@ -17,6 +17,7 @@ import {
   upsertChatSession,
 } from '@/lib/db/repos';
 import { nextNightlySync, takeUnknown } from '@/lib/sync';
+import { submissionIdFromCheckUrl } from '@/lib/verdict';
 import {
   getUserProfile,
   getSubmissionList,
@@ -96,16 +97,17 @@ void migrateStoredModel();
 
 chrome.webRequest.onCompleted.addListener(
   (details) => {
-    const match = details.url.match(/\/submissions\/detail\/(\d+)\/check\//);
-    if (!match || details.tabId < 0) return;
-    const msg: BgSubmissionCompletedMsg = { type: 'BG_SUBMISSION_COMPLETED', submissionId: match[1] };
+    const submissionId = submissionIdFromCheckUrl(details.url);
+    if (!submissionId || details.tabId < 0) return;
+    const msg: BgSubmissionCompletedMsg = { type: 'BG_SUBMISSION_COMPLETED', submissionId };
     chrome.tabs
       .sendMessage(details.tabId, msg)
       .catch(() => {
         // Content script may not be ready — safe to ignore
       });
   },
-  { urls: ['https://leetcode.com/submissions/detail/*/check/'] },
+  // The submit flow polls .../<id>/v2/check/; the first pattern does not cover that path.
+  { urls: ['https://leetcode.com/submissions/detail/*/check/', 'https://leetcode.com/submissions/detail/*/v2/check/'] },
 );
 
 // ── Backfill ──────────────────────────────────────────────────────────────────

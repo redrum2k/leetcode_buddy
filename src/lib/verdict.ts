@@ -48,3 +48,12 @@ export function verdictFromDetails(details: SubmissionDetails | null | undefined
     total: typeof details.totalTestcases === 'number' ? details.totalTestcases : undefined,
   };
 }
+
+/**
+ * The submission a "check" poll belongs to. LeetCode's submit flow polls
+ * /submissions/detail/<id>/v2/check/; older pages use the same path without /v2/.
+ * Run-code polls (ids like runcode_...) are not submissions and give null.
+ */
+export function submissionIdFromCheckUrl(url: string): string | null {
+  return url.match(/\/submissions\/detail\/(\d+)\/(?:v\d+\/)?check\//)?.[1] ?? null;
+}

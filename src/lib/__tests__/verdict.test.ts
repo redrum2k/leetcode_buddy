@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { verdictFromDetails } from '@/lib/verdict';
+import { submissionIdFromCheckUrl, verdictFromDetails } from '@/lib/verdict';
 
 const accepted = {
   statusCode: 10, runtimeDisplay: '2 ms', memoryDisplay: '14.9 MB', totalCorrect: 66, totalTestcases: 66,
@@ -25,5 +25,16 @@ describe('verdictFromDetails', () => {
   it('leaves out figures LeetCode did not give', () => {
     const r = verdictFromDetails({ statusCode: 14, question: { titleSlug: 'two-sum' } }, 'two-sum');
     expect(r).toEqual({ status: 'Time Limit Exceeded', language: 'unknown', runtime: undefined, memory: undefined, passed: undefined, total: undefined });
+  });
+});
+
+describe('submissionIdFromCheckUrl', () => {
+  it('reads the id from the live and the older check URL', () => {
+    expect(submissionIdFromCheckUrl('https://leetcode.com/submissions/detail/1234567890/v2/check/')).toBe('1234567890');
+    expect(submissionIdFromCheckUrl('https://leetcode.com/submissions/detail/1234567890/check/')).toBe('1234567890');
+  });
+  it('ignores run-code polls and other URLs', () => {
+    expect(submissionIdFromCheckUrl('https://leetcode.com/submissions/detail/runcode_1766.42_KSA8/check/')).toBeNull();
+    expect(submissionIdFromCheckUrl('https://leetcode.com/problems/two-sum/')).toBeNull();
   });
 });
