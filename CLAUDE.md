@@ -65,7 +65,7 @@ There is no separate chat window any more; chat lives in the side panel (`src/po
 - `src/lib/ai/copilotPrompt.ts` — write-code prompt; `extractCodeBlock` pulls the file out of the reply
 - `src/lib/ai/learnerContext.ts` — hint ladder levels and the learner/attempt/verdict text given to the tutor
 - `src/lib/stats/activity.ts` — pure activity stats: streaks, calendar, solved over time, attempts before Accepted, verdicts, languages, topic progress, trend, practice times
-- `src/lib/review/queue.ts` — `computeReviewQueue()`: the Review tab. Derived from submissions only (no stored state): failed problems return the next day, solved ones after 3/7/21/60 days, re-solving moves them along
+- `src/lib/review/queue.ts` — `computeReviewQueue()`: the Review tab. Derived from submissions only (no stored state): failed problems return the next day, solved ones after 3/7/21/60 days, re-solving moves them along. The tab's Solved button sends `POPUP_CHECK_SUBMISSIONS` (answered with `BG_SYNC_RESULT` after a catch-up) and re-reads the queue; Open problem steers the active LeetCode tab with `chrome.tabs.update`
 - `src/lib/sync.ts` — catch-up sync helpers and the nightly sync time
 - `src/lib/scoring/problemAreas.ts` — `computeProblemAreas()`: aggregates failed submissions by topic tag with difficulty-weighted pain scores (Easy=3, Medium=2, Hard=1)
 - `src/lib/scoring/similarProblems.ts` — `getSimilarProblems()`: identifies unsolved/failed problems similar to a given slug

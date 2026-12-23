@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeReviewQueue } from '@/lib/review/queue';
+import { computeReviewQueue, standingOf, urgencyOf } from '@/lib/review/queue';
 import type { Submission, SubmissionStatus } from '@/types';
 
 const DAY = 86_400_000;
@@ -81,5 +81,34 @@ describe('computeReviewQueue', () => {
     );
     expect(slugs(q.due)).toEqual(['recent', 'old']);
     expect(slugs(q.upcoming)).toEqual(['soon', 'later']);
+  });
+});
+
+describe('urgencyOf', () => {
+  it('grades how late an item is', () => {
+    expect([0, 1, 3, 4, 40].map(urgencyOf)).toEqual(['today', 'late', 'late', 'very-late', 'very-late']);
+  });
+});
+
+describe('standingOf', () => {
+  const failedThenSolved = [sub('a', 'Wrong Answer', 5, 10), sub('a', 'Accepted', 5, 11)];
+
+  it('is still due until there is a new Accepted', () => {
+    expect(standingOf(computeReviewQueue(failedThenSolved, NOW), 'a').state).toBe('due');
+  });
+
+  it('is scheduled for the next round once it is solved again', () => {
+    const q = computeReviewQueue([...failedThenSolved, sub('a', 'Accepted', 0, 14)], NOW);
+    expect(standingOf(q, 'a')).toMatchObject({ state: 'scheduled', inDays: 7 });
+  });
+
+  it('is scheduled after an unsolved problem gets its first Accepted', () => {
+    const q = computeReviewQueue([sub('b', 'Wrong Answer', 2), sub('b', 'Accepted', 0, 14)], NOW);
+    expect(standingOf(q, 'b')).toMatchObject({ state: 'scheduled', inDays: 3 });
+  });
+
+  it('is learned after the last round', () => {
+    const subs = [sub('c', 'Wrong Answer', 200, 10), ...[200, 190, 180, 150, 0].map((d) => sub('c', 'Accepted', d))];
+    expect(standingOf(computeReviewQueue(subs, NOW), 'c')).toEqual({ state: 'learned' });
   });
 });

@@ -108,3 +108,27 @@ export function computeReviewQueue(submissions: Submission[], now: number): Revi
   upcoming.sort((a, b) => a.dueAt - b.dueAt || a.slug.localeCompare(b.slug));
   return { due, upcoming, learned };
 }
+
+// ── Reading the queue ─────────────────────────────────────────────────────────
+
+/** How pressing a due item is: due today, a few days late, or long overdue. */
+export type Urgency = 'today' | 'late' | 'very-late';
+
+export function urgencyOf(daysOverdue: number): Urgency {
+  if (daysOverdue <= 0) return 'today';
+  return daysOverdue <= 3 ? 'late' : 'very-late';
+}
+
+/** Where a problem stands, used after checking LeetCode for a new Accepted. */
+export type ReviewStanding =
+  | { state: 'due'; item: ReviewItem }
+  | { state: 'scheduled'; item: ReviewItem; inDays: number }
+  | { state: 'learned' };
+
+export function standingOf(queue: ReviewQueue, slug: string): ReviewStanding {
+  const due = queue.due.find((i) => i.slug === slug);
+  if (due) return { state: 'due', item: due };
+  const later = queue.upcoming.find((i) => i.slug === slug);
+  if (later) return { state: 'scheduled', item: later, inDays: -later.daysOverdue };
+  return { state: 'learned' };
+}

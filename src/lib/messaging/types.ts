@@ -36,6 +36,20 @@ export interface PopupTriggerBackfillMsg {
   catchUp?: boolean;
 }
 
+/** Fetch the newest submissions now and report back (the Review tab's "Solved" check). */
+export interface PopupCheckSubmissionsMsg {
+  type: 'POPUP_CHECK_SUBMISSIONS';
+}
+
+/** Answer to POPUP_CHECK_SUBMISSIONS. */
+export interface BgSyncResultMsg {
+  type: 'BG_SYNC_RESULT';
+  ok: boolean;
+  /** Submissions that were not stored before. */
+  added: number;
+  error?: string;
+}
+
 export interface PopupGetStatusMsg {
   type: 'POPUP_GET_STATUS';
 }
@@ -99,6 +113,8 @@ export type AppMessage =
   | ContentProblemContextMsg
   | PopupTriggerBackfillMsg
   | PopupGetStatusMsg
+  | PopupCheckSubmissionsMsg
+  | BgSyncResultMsg
   | PopupSetModuleMsg
   | PopupOpenChatMsg
   | PopupGetContextMsg

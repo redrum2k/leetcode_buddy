@@ -1,4 +1,6 @@
 import { getChatSession, upsertChatSession, getChatSessionByProblem } from '@/lib/db/repos';
+import { db } from '@/lib/db/schema';
+import { computeReviewQueue } from '@/lib/review/queue';
 import { OFFER_CODE_MARKER } from '@/lib/ai/systemPrompt';
 import type { AppMessage } from '@/lib/messaging';
 import type { ChatSession, ProblemContext } from '@/types';
@@ -165,10 +167,28 @@ export function installMockChrome(opts: MockOptions): { emit: (msg: AppMessage) 
     }
   }
 
+  let checks = 0;
+
   async function handle(msg: AppMessage): Promise<unknown> {
     switch (msg.type) {
       case 'POPUP_GET_CONTEXT':
         return { type: 'BG_CONTEXT', context: opts.scenario === 'no-problem' ? null : CONTEXT };
+      case 'POPUP_CHECK_SUBMISSIONS': {
+        // Every second check "finds" an Accepted for the first due problem,
+        // so both outcomes of the Review tab's Solved button can be seen.
+        await new Promise((r) => setTimeout(r, 700));
+        if (opts.scenario === 'sync-error') return { type: 'BG_SYNC_RESULT', ok: false, added: 0, error: 'Not signed in to LeetCode' };
+        checks++;
+        if (checks % 2 === 1) return { type: 'BG_SYNC_RESULT', ok: true, added: 0 };
+        const first = computeReviewQueue(await db.submissions.toArray(), Date.now()).due[0];
+        if (!first) return { type: 'BG_SYNC_RESULT', ok: true, added: 0 };
+        await db.submissions.put({
+          id: `check-${checks}`, problemSlug: first.slug, problemId: 0, title: first.title,
+          difficulty: first.difficulty, topicTags: first.topicTags, status: 'Accepted',
+          language: 'python3', timestamp: Date.now(),
+        });
+        return { type: 'BG_SYNC_RESULT', ok: true, added: 1 };
+      }
       case 'POPUP_TRIGGER_BACKFILL':
         if (!msg.catchUp) void fakeSync(); // a catch-up is silent
         return undefined;
@@ -197,6 +217,12 @@ export function installMockChrome(opts: MockOptions): { emit: (msg: AppMessage) 
   const session: Record<string, unknown> = {};
 
   (globalThis as unknown as { chrome: unknown }).chrome = {
+    tabs: {
+      // The preview has no real tab to steer; it just says where it would go.
+      query: async () => [{ id: 1, url: 'https://leetcode.com/problems/two-sum/' }],
+      update: async (_id: number, props: { url?: string }) => { console.info('[preview] tab would go to', props.url); },
+      create: async (props: { url?: string }) => { console.info('[preview] new tab would open', props.url); },
+    },
     storage: {
       local: storageArea(local, setLocal),
       session: storageArea(session, (p) => Object.assign(session, p)),

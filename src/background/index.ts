@@ -114,13 +114,27 @@ async function broadcast(msg: BgBackfillProgressMsg): Promise<void> {
   chrome.runtime.sendMessage(msg).catch(() => {});
 }
 
-let syncRunning = false;
+interface SyncOutcome {
+  ok: boolean;
+  added: number;
+  error?: string;
+}
+
+let currentSync: Promise<SyncOutcome> | null = null;
+
+// Only one sync at a time. A request made while one is running gets that run's
+// outcome, since it is already bringing in whatever is new.
+function runBackfill(catchUp = false): Promise<SyncOutcome> {
+  if (currentSync) return currentSync;
+  currentSync = syncSubmissions(catchUp).finally(() => {
+    currentSync = null;
+  });
+  return currentSync;
+}
 
 // A full sync walks every page and shows progress. A catch-up walks only the
 // newest pages, stops at the first one with nothing new, and stays quiet.
-async function runBackfill(catchUp = false): Promise<void> {
-  if (syncRunning) return;
-  syncRunning = true;
+async function syncSubmissions(catchUp: boolean): Promise<SyncOutcome> {
   if (!catchUp) await storePrefs({ backfillInProgress: true });
   try {
     const knownIds = catchUp
@@ -226,19 +240,20 @@ async function runBackfill(catchUp = false): Promise<void> {
         phase: 'done',
       });
     }
+    return { ok: true, added: fullSubs.length };
   } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
     // A failed catch-up (signed out, offline) stays quiet; "Sync now" reports errors.
-    if (catchUp) return;
+    if (catchUp) return { ok: false, added: 0, error };
     await storePrefs({ backfillInProgress: false });
     await broadcast({
       type: 'BG_BACKFILL_PROGRESS',
       fetched: 0,
       total: null,
       phase: 'error',
-      error: err instanceof Error ? err.message : String(err),
+      error,
     });
-  } finally {
-    syncRunning = false;
+    return { ok: false, added: 0, error };
   }
 }
 
@@ -718,6 +733,14 @@ addMessageListener('CONTENT_OPEN_POPUP', (_msg, sender) => {
 
 addMessageListener('POPUP_TRIGGER_BACKFILL', (msg) => {
   void runBackfill(msg.catchUp === true);
+});
+
+addMessageListener('POPUP_CHECK_SUBMISSIONS', (_msg, _sender, sendResponse) => {
+  void (async () => {
+    const outcome = await runBackfill(true);
+    sendResponse({ type: 'BG_SYNC_RESULT', ...outcome });
+  })();
+  return true; // keep channel open for async sendResponse
 });
 
 addMessageListener('POPUP_GET_STATUS', (_msg, _sender, sendResponse) => {
