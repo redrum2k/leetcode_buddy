@@ -154,7 +154,7 @@ export function StatsTab() {
         </dl>
       </Section>
 
-      <Section index={2} title="Solved" note={<><Count value={solved} /> problems</>}>
+      <Section index={2} title="Solved" note={<><Count value={solved} /> {solved === 1 ? 'problem' : 'problems'}</>}>
         <StackBar
           parts={[
             { label: 'Easy', value: stats.easySolved, color: 'var(--color-easy)' },

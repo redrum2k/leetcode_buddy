@@ -24,7 +24,7 @@ export function BackfillProgress() {
       <div className="tint-bad rounded-xl px-3 py-2.5 text-sm rise flex items-start justify-between gap-3" role="alert">
         <span>
           <strong className="font-extrabold">Sync stopped.</strong>{' '}
-          {progress.error ?? 'Something went wrong.'} Check you're signed in to LeetCode, then sync again.
+          {(progress.error ?? 'Something went wrong').replace(/[.\s]+$/, '')}. Check you're signed in to LeetCode, then sync again.
         </span>
         <button className="shrink-0 underline font-bold" onClick={() => setProgress(null)}>
           Dismiss
