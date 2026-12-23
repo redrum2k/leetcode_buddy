@@ -1,7 +1,7 @@
 import { mountCompanion } from './widget';
 import { sendMessage } from '@/lib/messaging';
 import type { AppMessage } from '@/lib/messaging';
-import { normaliseStatus } from '@/lib/status';
+import { SUBMISSION_DETAILS_QUERY, verdictFromDetails, type SubmissionDetails } from '@/lib/verdict';
 import { buildProblemContext } from '@/lib/problemPage';
 import type { Difficulty, ProblemContext, SubmissionResult } from '@/types';
 
@@ -148,41 +148,45 @@ window.addEventListener('popstate', onUrlMaybeChanged);
 
 // ── Submission verdicts ───────────────────────────────────────────────────────
 // The background only sees that a poll of the check endpoint completed, not its
-// body. LeetCode keeps the finished result at the same URL, so we read it here
-// (same origin, the user's own session) once it reports SUCCESS.
-
-interface CheckResponse {
-  state?: string;
-  status_msg?: string;
-  lang?: string;
-  status_runtime?: string;
-  status_memory?: string;
-  total_correct?: number | null;
-  total_testcases?: number | null;
-}
+// body, and LeetCode gives the finished result at that URL to the page once. So
+// each completed poll prompts one read of the submission's details (a different
+// URL, so this never triggers itself), until the submission has been judged.
 
 const reported = new Set<string>();
 const inFlight = new Set<string>();
+const reads = new Map<string, number>();
+const MAX_READS = 60;
+
+async function fetchVerdict(submissionId: string, slug: string): Promise<SubmissionResult | null> {
+  const res = await fetch('/graphql', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ query: SUBMISSION_DETAILS_QUERY, variables: { id: Number(submissionId) } }),
+  });
+  if (!res.ok) return null;
+  const json = (await res.json()) as { data?: { submissionDetails?: SubmissionDetails | null } };
+  return verdictFromDetails(json.data?.submissionDetails, slug);
+}
 
 async function readVerdict(submissionId: string): Promise<void> {
   if (reported.has(submissionId) || inFlight.has(submissionId)) return;
   const slug = extractProblemSlug(location.href);
   if (!slug) return;
+  const count = (reads.get(submissionId) ?? 0) + 1;
+  if (count > MAX_READS) return;
+  reads.set(submissionId, count);
   inFlight.add(submissionId);
   try {
-    const res = await fetch(`/submissions/detail/${submissionId}/check/`, { credentials: 'same-origin' });
-    if (!res.ok) return;
-    const data = (await res.json()) as CheckResponse;
-    if (data.state !== 'SUCCESS' || !data.status_msg) return; // still judging; the next poll retries
+    let result = await fetchVerdict(submissionId, slug);
+    if (!result) {
+      // The poll that prompted this may have been the last one; look once more shortly after.
+      await new Promise((r) => setTimeout(r, 1200));
+      if (reported.has(submissionId)) return;
+      result = await fetchVerdict(submissionId, slug);
+    }
+    if (!result) return; // still judging; the next poll prompts another read
     reported.add(submissionId);
-    const result: SubmissionResult = {
-      status: normaliseStatus(data.status_msg),
-      language: data.lang ?? 'unknown',
-      runtime: data.status_runtime || undefined,
-      memory: data.status_memory || undefined,
-      passed: typeof data.total_correct === 'number' ? data.total_correct : undefined,
-      total: typeof data.total_testcases === 'number' ? data.total_testcases : undefined,
-    };
     companion.dispatch({ type: 'verdict', status: result.status, passed: result.passed, total: result.total });
     sendMessage({
       type: 'CONTENT_SUBMISSION_DETECTED',
